@@ -98,13 +98,16 @@ end
 # links: link(key, seconds), fetch(link) -> bytes or an error class name, extend(link)
 # (the same link with a later expiry), wait(seconds).
 def links_contract(links, key, bytes, other, label)
-  link = links.link(key, 2)
+  # A long-lived link for the signature checks: a store may check expiry first (Google
+  # Cloud Storage does), so a short link that expires mid-check would hide a bad signature.
+  link = links.link(key, 300)
   check "#{label}: link opens", links.fetch(link) == bytes, true
   check "#{label}: link names one key", links.fetch(link.sub(key, other)), "SpinStorage::BadSignature"
   check "#{label}: expiry cannot be extended", links.fetch(links.extend(link)), "SpinStorage::BadSignature"
   check "#{label}: tampered signature", links.fetch(link[0..-2] + (link[-1] == "0" ? "1" : "0")), "SpinStorage::BadSignature"
+  short = links.link(key, 2)
   links.wait(2)
-  check "#{label}: link expires", links.fetch(link), "SpinStorage::LinkExpired"
+  check "#{label}: link expires", links.fetch(short), "SpinStorage::LinkExpired"
 end
 
 def contract(store, label)
@@ -129,6 +132,10 @@ def contract(store, label)
   check "#{label}: checksum recorded", stored.sha256 == big.sha.hexdigest, true
   check "#{label}: empty filename", store.metadata(stored.key).filename, ""
 
+  empty = store.put(StringSource.new(""), content_type: "text/plain", filename: "empty.txt")
+  check "#{label}: empty file", [empty.size, store.metadata(empty.key).size, read_all(store, empty.key)], [0, 0, ""]
+  store.delete(empty.key)
+
   same = store.put(StringSource.new(png), content_type: "image/png", filename: "猫の写真 ✓.png")
   check "#{label}: same bytes, new key", same.key != meta.key, true
   check "#{label}: delete", [store.delete(same.key), store.exist?(same.key), store.delete(same.key)], [true, false, false]
@@ -142,6 +149,7 @@ def contract(store, label)
   check "#{label}: bad content type", raised { store.put(StringSource.new("x"), content_type: "png") }, "ArgumentError"
   check "#{label}: control char in filename", raised { store.put(StringSource.new("x"), content_type: "text/plain", filename: "a\nb") }, "ArgumentError"
   check "#{label}: invalid utf-8 filename", raised { store.put(StringSource.new("x"), content_type: "text/plain", filename: "\xff\xfe".b) }, "ArgumentError"
+  store.delete(stored.key)
   meta.key
 end
 

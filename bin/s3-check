@@ -5,32 +5,112 @@
 # aws-eventstream gems installed for CRuby (their lib directories are compiled in).
 #
 #   SPINEL_ROOT=/path/to/spinel bin/s3-check
+#   S3_TLS=1 SPINEL_ROOT=/path/to/spinel bin/s3-check   # over HTTPS, see below
+#   S3_SERVER=garage SPINEL_ROOT=… bin/s3-check         # a throwaway Garage container
+#   S3_SERVER=external S3_ENDPOINT=https://… S3_REGION=… S3_BUCKET=… \
+#     S3_ACCESS_KEY=… S3_SECRET_KEY=… SPINEL_ROOT=… bin/s3-check   # a store you supply
+#
+# Garage runs in podman (or CONTAINER=docker) with a random key, its data inside the
+# container, and is removed afterwards. With external, nothing is started: use a
+# disposable bucket and a key limited to it. The checks delete what they put.
+#
+# With S3_TLS=1 the server speaks HTTPS with a certificate for 127.0.0.1 from a throwaway
+# CA. The contract runs with that CA trusted (SSL_CERT_FILE), then again with an unrelated
+# CA, where every call must fail with OpenSSL::SSL::SSLError on both runtimes.
 set -eu
 cd "$(dirname "$0")/.."
 : "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
 export LANG="${LANG:-en_US.UTF-8}"
-gem_lib() { ruby -e "print Gem::Specification.find_by_name('$1').full_gem_path" 2>/dev/null; }
-SIGV4="$(gem_lib aws-sigv4)/lib"; EVENTS="$(gem_lib aws-eventstream)/lib"
-W="$PWD/build/s3" && rm -rf "$W" && mkdir -p "$W/data/spin-test"
-export S3_ACCESS_KEY="local$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
-export S3_SECRET_KEY="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
-export S3_BUCKET=spin-test S3_SPOOL="$W/spool"
+gem_lib() { ruby -e "print Gem::Specification.find_by_name('$1', '$2').full_gem_path" 2>/dev/null; }
+# The native overlay replaces files of exactly aws-sigv4 1.12.1; CRuby uses the gem as shipped.
+SIGV4="$(gem_lib aws-sigv4 '= 1.12.1')/lib"; EVENTS="$(gem_lib aws-eventstream '>= 0')/lib"
+[ -d "$SIGV4" ] || { echo "install aws-sigv4 1.12.1: gem install aws-sigv4 -v 1.12.1"; exit 1; }
+TLS="${S3_TLS:-}"
+SERVER="${S3_SERVER:-rclone}"
+export S3_SERVER="$SERVER"
+case "$SERVER" in rclone|garage|external) ;; *) echo "S3_SERVER is rclone, garage or external"; exit 1 ;; esac
+[ -z "$TLS" ] || [ "$SERVER" = rclone ] || { echo "S3_TLS=1 needs S3_SERVER=rclone"; exit 1; }
+W="$PWD/build/s3-$SERVER${TLS:+-tls}" && rm -rf "$W" && mkdir -p "$W/data/spin-test"
+export S3_SPOOL="$W/spool" S3_REGION="${S3_REGION:-us-east-1}"
 port=93$(( $$ % 90 + 10 ))
-export S3_ENDPOINT="http://127.0.0.1:$port"
-rclone serve s3 --addr "127.0.0.1:$port" --auth-key "$S3_ACCESS_KEY,$S3_SECRET_KEY" --force-path-style "$W/data" \
+hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+server_version=""
+cleanup() { :; }
+faults=""
+trap 'cleanup; [ -z "$faults" ] || kill $faults 2>/dev/null || true' EXIT
+# Two fake endpoints that answer 503 or drop the connection, for the client's failure path.
+for mode in 503 drop; do
+  fport=94$(( ($$ + ${#mode}) % 90 + 10 ))
+  ruby fault_server.rb "$fport" "$mode" > "$W/fault-$mode.log" 2>&1 &
+  faults="$faults $!"
+  [ "$mode" = 503 ] && export S3_FAULT_503="http://127.0.0.1:$fport" || export S3_FAULT_DROP="http://127.0.0.1:$fport"
+done
+if [ "$SERVER" = external ]; then
+  : "${S3_ENDPOINT:?set S3_ENDPOINT}" "${S3_BUCKET:?set S3_BUCKET}" "${S3_ACCESS_KEY:?set S3_ACCESS_KEY}" "${S3_SECRET_KEY:?set S3_SECRET_KEY}"
+  server_version="external store at $(echo "$S3_ENDPOINT" | sed 's#^\(https*://[^/]*\).*#\1#')"
+elif [ "$SERVER" = garage ]; then
+  CONTAINER="${CONTAINER:-podman}"
+  image=docker.io/dxflrs/garage:v2.1.0
+  name="spin-storage-garage-$$"
+  export S3_ACCESS_KEY="GK$(hex 12)" S3_SECRET_KEY="$(hex 32)" S3_BUCKET=spin-test
+  export S3_ENDPOINT="http://127.0.0.1:$port"
+  cat > "$W/garage.toml" <<TOML
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+rpc_bind_addr = "[::]:3901"
+rpc_secret = "$(hex 32)"
+[s3_api]
+s3_region = "$S3_REGION"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.garage.localhost"
+TOML
+  "$CONTAINER" run -d --name "$name" -p "127.0.0.1:$port:3900" -v "$W/garage.toml:/etc/garage.toml:ro" "$image" > /dev/null
+  cleanup() { "$CONTAINER" rm -f "$name" > /dev/null 2>&1 || true; }
+  g() { "$CONTAINER" exec "$name" /garage "$@" 2> "$W/garage-cli.log"; }
+  i=0; until node=$(g status | awk '/^[0-9a-f]{16}/ { print $1; exit }') && [ -n "$node" ]; do
+    i=$((i+1)); [ $i -lt 100 ] || { "$CONTAINER" logs "$name"; exit 1; }; sleep 0.1; done
+  g layout assign -z dc1 -c 1G "$node" > /dev/null && g layout apply --version 1 > /dev/null
+  g bucket create "$S3_BUCKET" > /dev/null
+  g key import --yes -n spin-storage-check "$S3_ACCESS_KEY" "$S3_SECRET_KEY" > /dev/null
+  g bucket allow --read --write --owner "$S3_BUCKET" --key "$S3_ACCESS_KEY" > /dev/null
+  i=0; until curl -s -o /dev/null "$S3_ENDPOINT/"; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.1; done
+  server_version="$("$CONTAINER" exec "$name" /garage --version 2>/dev/null | cut -d' ' -f1-2) ($image)"
+else
+export S3_ACCESS_KEY="local$(hex 6)" S3_SECRET_KEY="$(hex 24)" S3_BUCKET=spin-test
+tls_flags=""
+if [ -n "$TLS" ]; then
+  mkdir -p "$W/tls"
+  ca() { openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$2" -keyout "$W/tls/$1.key" -out "$W/tls/$1.pem" 2>/dev/null; }
+  ca ca "spin-storage check CA"; ca other "unrelated CA"
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" -keyout "$W/tls/server.key" -out "$W/tls/server.csr" 2>/dev/null
+  printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > "$W/tls/ext.cnf"
+  openssl x509 -req -in "$W/tls/server.csr" -CA "$W/tls/ca.pem" -CAkey "$W/tls/ca.key" -CAcreateserial -days 1 \
+    -extfile "$W/tls/ext.cnf" -out "$W/tls/server.pem" 2>/dev/null
+  tls_flags="--cert $W/tls/server.pem --key $W/tls/server.key"
+  export SSL_CERT_FILE="$W/tls/ca.pem"
+  export S3_ENDPOINT="https://127.0.0.1:$port"
+else
+  export S3_ENDPOINT="http://127.0.0.1:$port"
+fi
+# shellcheck disable=SC2086
+rclone serve s3 --addr "127.0.0.1:$port" --auth-key "$S3_ACCESS_KEY,$S3_SECRET_KEY" --force-path-style $tls_flags "$W/data" \
   > "$W/rclone.log" 2>&1 &
 server=$!
-trap 'kill $server 2>/dev/null || true' EXIT
-i=0; until curl -s -o /dev/null "$S3_ENDPOINT/"; do i=$((i+1)); [ $i -lt 50 ] || { cat "$W/rclone.log"; exit 1; }; sleep 0.1; done
+cleanup() { kill $server 2>/dev/null || true; }
+i=0; until curl -s -o /dev/null ${TLS:+--cacert "$W/tls/ca.pem"} "$S3_ENDPOINT/"; do i=$((i+1)); [ $i -lt 50 ] || { cat "$W/rclone.log"; exit 1; }; sleep 0.1; done
+server_version="$(rclone version | head -n 1)"
+fi
 cat > "$W/presign" <<SH
 #!/bin/sh
-exec ruby -I "$PWD/vendor/aws-sigv4-native" -I "$SIGV4" -I "$EVENTS" -I "$PWD/lib" "$PWD/bridge/presign.rb" "\$@"
+exec ruby -I "$SIGV4" -I "$EVENTS" -I "$PWD/lib" "$PWD/bridge/presign.rb" "\$@"
 SH
 chmod +x "$W/presign"
 export S3_PRESIGN="$W/presign"
-echo "spinel $("$SPINEL_ROOT/bin/spinel" --version), aws-sigv4 $(basename "$(dirname "$SIGV4")"), $(rclone version | head -n 1)"
+echo "spinel $("$SPINEL_ROOT/bin/spinel" --version), aws-sigv4 $(basename "$(dirname "$SIGV4")"), $server_version"
 status=0
-ruby -I vendor/aws-sigv4-native -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb "$W/ruby" > "$W/check-ruby.txt" 2>&1 || status=1
+ruby -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb "$W/ruby" > "$W/check-ruby.txt" 2>&1 || status=1
 echo "ruby:   $(tail -n 1 "$W/check-ruby.txt")"
 if "$SPINEL_ROOT/bin/spinel" --strict-require -I vendor/aws-sigv4-native -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb \
      -o "$W/check-native" > "$W/build.log" 2>&1; then
@@ -40,10 +120,18 @@ if "$SPINEL_ROOT/bin/spinel" --strict-require -I vendor/aws-sigv4-native -I "$SI
   if diff "$W/check-ruby.txt" "$W/check-native.txt" > "$W/check.diff"; then
     echo "parity: outputs identical ($(($(wc -l < "$W/check-ruby.txt") + 0)) lines)"
   else
-    echo "parity: outputs differ (build/s3/check.diff)"; status=1
+    echo "parity: outputs differ ($W/check.diff)"; status=1
+  fi
+  if [ -n "$TLS" ]; then
+    SSL_CERT_FILE="$W/tls/other.pem" ruby -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb "$W/ruby-untrusted" untrusted \
+      > "$W/untrusted-ruby.txt" 2>&1 || status=1
+    SSL_CERT_FILE="$W/tls/other.pem" "$W/check-native" "$W/native-untrusted" untrusted > "$W/untrusted-native.txt" 2>&1 || status=1
+    echo "untrusted ruby:   $(tail -n 1 "$W/untrusted-ruby.txt")"
+    echo "untrusted native: $(tail -n 1 "$W/untrusted-native.txt")"
+    diff "$W/untrusted-ruby.txt" "$W/untrusted-native.txt" > "$W/untrusted.diff" || { echo "untrusted parity: outputs differ"; status=1; }
   fi
 else
-  echo "build:  failed (build/s3/build.log)"; grep -v warning "$W/build.log" | tail -n 5; status=1
+  echo "build:  failed ($W/build.log)"; grep -v warning "$W/build.log" | tail -n 5; status=1
 fi
-echo "bucket after the checks: $(find "$W/data/spin-test" -type f | wc -l | tr -d ' ') objects"
+[ "$SERVER" != rclone ] || echo "bucket after the checks: $(find "$W/data/spin-test" -type f | wc -l | tr -d ' ') objects"
 exit $status

@@ -21,7 +21,7 @@
 # refuse a row after the bytes are already stored.
 require "road"
 require "spinoff"
-require_relative "../lib/spin_storage"
+require "spin_storage"
 
 module Documents
   QUOTA_BYTES = ENV.fetch("DOCUMENTS_QUOTA", "1048576").to_i # per owner

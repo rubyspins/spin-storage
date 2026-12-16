@@ -1,6 +1,8 @@
 # SpinStorage::S3: the same interface as SpinStorage::Filesystem, on an S3-compatible
-# object store (path-style URLs). Requests are signed with aws-sigv4's Signer; on Spinel,
-# put vendor/aws-sigv4-native before the gem's lib on the load path (see that file).
+# object store (path-style URLs). Requests are signed with aws-sigv4's Signer. aws-sigv4
+# is not a dependency of spin-storage: add it to the Gemfile to use this adapter. For a
+# native build put vendor/aws-sigv4-native before aws-sigv4 1.12.1's lib on the load path
+# (see that file); CRuby uses the gem as shipped.
 #
 #   store = SpinStorage::S3.new(endpoint: "http://127.0.0.1:9311", bucket: "files",
 #     region: "us-east-1", access_key_id: "...", secret_access_key: "...",
@@ -18,8 +20,14 @@
 # The filename is kept as x-amz-meta-filename, percent-encoded (metadata headers are
 # ASCII), and the checksum as x-amz-meta-sha256. A missing key raises NotFound from get
 # and metadata; exist? is false; delete returns false. Other failures raise
-# SpinStorage::Error with the status and the start of the store's answer.
-require "aws-sigv4"
+# SpinStorage::Error with the status and the start of the store's answer, or the class of
+# the network error when the connection is refused, dropped or times out. Requests are not
+# retried. An untrusted TLS certificate raises OpenSSL::SSL::SSLError.
+begin
+  require "aws-sigv4"
+rescue LoadError
+  raise LoadError, 'spin_storage/s3 needs the aws-sigv4 gem: add gem "aws-sigv4", "~> 1.12" to the Gemfile'
+end
 require "net/http"
 require "uri"
 require_relative "../spin_storage"
@@ -170,8 +178,15 @@ module SpinStorage
       req.body_stream = body_io if body_io
       http = Net::HTTP.new(@host, @port)
       http.use_ssl = @https
-      http.start do |connection|
-        connection.request(req) { |response| yield response }
+      # Net::HTTP on CRuby retries an idempotent request once when the connection drops,
+      # but a PUT's body stream is spent by then: the retry would send no bytes and hang.
+      http.max_retries = 0
+      begin
+        http.start do |connection|
+          connection.request(req) { |response| yield response }
+        end
+      rescue EOFError, Errno::ECONNRESET, Errno::EPIPE, Errno::ECONNREFUSED, Timeout::Error => e
+        raise Error, "S3 #{method} failed: #{e.class}"
       end
     end
   end
