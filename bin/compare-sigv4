@@ -1,0 +1,38 @@
+#!/bin/sh
+# Compare the optional native signer against the official CRuby gem with fixed inputs.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+: "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
+: "${SIGV4_PORT:?set SIGV4_PORT to the pinned signer checkout}"
+: "${SIGV4_EVENTSTREAM_PORT:?set SIGV4_EVENTSTREAM_PORT to the pinned eventstream checkout}"
+
+check_revision() {
+  actual=$(git -C "$1" rev-parse HEAD)
+  if [ "$actual" != "$2" ] || [ -n "$(git -C "$1" status --porcelain)" ]; then
+    echo "expected a clean $3 checkout at $2" >&2
+    exit 1
+  fi
+}
+
+check_revision "$SIGV4_PORT" caefd229eee47ff41bcc03856ec07e83d7a1b80b aws-sigv4
+check_revision "$SIGV4_EVENTSTREAM_PORT" f87c9994ee06c32cf080a48950f3872652c2c5b0 aws-eventstream
+signer=$(ruby -e 'print Gem::Specification.find_by_name("aws-sigv4", "= 1.12.1").full_gem_path')/lib
+eventstream=$(ruby -e 'print Gem::Specification.find_by_name("aws-eventstream", "= 1.4.1").full_gem_path')/lib
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+probe="$root/s3_signatures.rb"
+compiler="$SPINEL_ROOT/bin/spinel"
+
+ruby -I "$signer" -I "$eventstream" "$probe" > "$scratch/official"
+ruby -I "$SIGV4_PORT" -I "$SIGV4_EVENTSTREAM_PORT" "$probe" > "$scratch/port-ruby"
+diff -u "$scratch/official" "$scratch/port-ruby"
+echo "PASS candidate signatures on CRuby"
+"$compiler" --strict-require -I "$root/vendor/aws-sigv4-native" -I "$signer" -I "$eventstream" \
+  "$probe" -o "$scratch/overlay"
+"$scratch/overlay" > "$scratch/overlay.out"
+diff -u "$scratch/official" "$scratch/overlay.out"
+echo "PASS current overlay signatures on Spinel"
+"$compiler" --strict-require -I "$SIGV4_PORT" -I "$SIGV4_EVENTSTREAM_PORT" "$probe" -o "$scratch/port"
+"$scratch/port" > "$scratch/port.out"
+diff -u "$scratch/official" "$scratch/port.out"
+echo "PASS candidate signatures on Spinel"
