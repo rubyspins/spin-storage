@@ -53,9 +53,9 @@ refuses. Spinel also refuses `presign_url`, so native apps get links from
 - Two racing S3 deletes can both return true.
 - Filesystem `each_key` walks directories: fine for sweeps, slow for millions of objects.
 - Requests are not retried. A refused, dropped or timed-out connection raises `SpinStorage::Error`.
-- The S3 adapter has passed on `rclone serve s3` (HTTP and HTTPS) and Garage 2.1.0. It has
-  not yet been tested against AWS S3 or R2. rclone stores a body whose hash doesn't match
-  the signed one; Garage refuses it.
+- The S3 adapter has passed on AWS S3 (eu-central-1), Cloudflare R2, Garage 2.1.0 and
+  `rclone serve s3` (HTTP and HTTPS). rclone stores a body whose hash doesn't match the
+  signed one; the others refuse it.
 
 ## Tested
 
@@ -65,5 +65,6 @@ CRuby 3.3, 3.4 and 4.0. Native with Spinel `2cee0d0120` on macOS 15 arm64 and Ub
 SPINEL_ROOT=… bin/verify               # checks, then the installed gem on both runtimes
 SPINEL_ROOT=… bin/s3-check             # S3 contract on rclone; S3_TLS=1 for HTTPS
 S3_SERVER=garage SPINEL_ROOT=… bin/s3-check   # on a Garage container (podman)
+S3_SERVER=external S3_ENDPOINT=… S3_REGION=… S3_BUCKET=… S3_ACCESS_KEY=… S3_SECRET_KEY=… bin/s3-check
 SPINEL_ROOT=… bin/memory               # peak RSS at 16 MiB and 1 GiB
 ```
