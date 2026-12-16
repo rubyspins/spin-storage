@@ -82,6 +82,8 @@ jobs:
       - run: bin/verify
       - run: bin/s3-check
       - run: S3_TLS=1 bin/s3-check
+      - if: runner.os == 'Linux'
+        run: S3_SERVER=garage bin/s3-check
       - run: git diff --check
       - if: always()
         uses: actions/upload-artifact@v4

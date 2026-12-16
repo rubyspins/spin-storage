@@ -7,7 +7,7 @@
 require_relative "../lib/spin_storage/s3"
 
 abort "usage: presign.rb KEY SECONDS" unless ARGV.length == 2
-store = SpinStorage::S3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetch("S3_BUCKET"), region: "us-east-1",
+store = SpinStorage::S3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetch("S3_BUCKET"), region: ENV.fetch("S3_REGION", "us-east-1"),
                             access_key_id: ENV.fetch("S3_ACCESS_KEY"), secret_access_key: ENV.fetch("S3_SECRET_KEY"),
                             max_bytes: 1, spool_dir: ENV.fetch("S3_SPOOL", Dir.tmpdir))
 puts store.link(ARGV[0], expires_in: ARGV[1].to_i)

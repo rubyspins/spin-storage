@@ -10,7 +10,7 @@ root = File.join(DIR, "files")
 fs = SpinStorage::Filesystem.new(root, max_bytes: 4 * 1024 * 1024)
 before = files_under(root)
 kept = contract(fs, "filesystem")
-check "filesystem: files after the contract", files_under(root) - before, 4 # two objects, data + metadata each
+check "filesystem: files after the contract", files_under(root) - before, 2 # the object the contract keeps, data + metadata
 second = fs.put(StringSource.new("second"), content_type: "text/plain").key
 links_contract(AppLinks.new(fs, "s" * 32), kept, read_all(fs, kept), second, "filesystem")
 check "filesystem: short link secret", raised { SpinStorage::Links.new("short") }, "ArgumentError"

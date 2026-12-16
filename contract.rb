@@ -142,6 +142,7 @@ def contract(store, label)
   check "#{label}: bad content type", raised { store.put(StringSource.new("x"), content_type: "png") }, "ArgumentError"
   check "#{label}: control char in filename", raised { store.put(StringSource.new("x"), content_type: "text/plain", filename: "a\nb") }, "ArgumentError"
   check "#{label}: invalid utf-8 filename", raised { store.put(StringSource.new("x"), content_type: "text/plain", filename: "\xff\xfe".b) }, "ArgumentError"
+  store.delete(stored.key)
   meta.key
 end
 
