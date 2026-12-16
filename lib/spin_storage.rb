@@ -28,6 +28,7 @@
 # SpinStorage::Links signs a key and an expiry time with HMAC-SHA256; the app checks the
 # link before it serves the object. The S3 adapter's presigned URLs do the same job.
 require "digest"
+require_relative "spin_storage/version"
 require "openssl"
 require "securerandom"
 
