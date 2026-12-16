@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # An overlay for aws-sigv4 1.12.1 (Apache-2.0, AWS) so its SigV4 signer compiles with
-# Spinel. Put this directory before the gem's lib on the load path. Two changes from the
+# Spinel. For native builds only: put this directory before the lib of exactly
+# aws-sigv4 1.12.1 on the load path. CRuby should load the gem as shipped. Two changes from the
 # gem's own aws-sigv4.rb:
 #
 # - VERSION is a constant; the gem reads its VERSION file at load time

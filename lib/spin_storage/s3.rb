@@ -1,6 +1,8 @@
 # SpinStorage::S3: the same interface as SpinStorage::Filesystem, on an S3-compatible
-# object store (path-style URLs). Requests are signed with aws-sigv4's Signer; on Spinel,
-# put vendor/aws-sigv4-native before the gem's lib on the load path (see that file).
+# object store (path-style URLs). Requests are signed with aws-sigv4's Signer. aws-sigv4
+# is not a dependency of spin-storage: add it to the Gemfile to use this adapter. For a
+# native build put vendor/aws-sigv4-native before aws-sigv4 1.12.1's lib on the load path
+# (see that file); CRuby uses the gem as shipped.
 #
 #   store = SpinStorage::S3.new(endpoint: "http://127.0.0.1:9311", bucket: "files",
 #     region: "us-east-1", access_key_id: "...", secret_access_key: "...",
@@ -19,7 +21,11 @@
 # ASCII), and the checksum as x-amz-meta-sha256. A missing key raises NotFound from get
 # and metadata; exist? is false; delete returns false. Other failures raise
 # SpinStorage::Error with the status and the start of the store's answer.
-require "aws-sigv4"
+begin
+  require "aws-sigv4"
+rescue LoadError
+  raise LoadError, 'spin_storage/s3 needs the aws-sigv4 gem: add gem "aws-sigv4", "~> 1.12" to the Gemfile'
+end
 require "net/http"
 require "uri"
 require_relative "../spin_storage"

@@ -3,8 +3,7 @@
 # defines methods under run-time conditions), so a native app asks this process for its
 # links. Credentials come from the same S3_* environment as the app's.
 #
-#   ruby -I vendor/aws-sigv4-native -I "$AWS_SIGV4_LIB" -I "$AWS_EVENTSTREAM_LIB" -I lib \
-#     bridge/presign.rb KEY SECONDS
+#   ruby -I "$AWS_SIGV4_LIB" -I "$AWS_EVENTSTREAM_LIB" -I lib bridge/presign.rb KEY SECONDS
 require_relative "../lib/spin_storage/s3"
 
 abort "usage: presign.rb KEY SECONDS" unless ARGV.length == 2
