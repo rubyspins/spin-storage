@@ -29,13 +29,12 @@ Add `gem "aws-sigv4", "~> 1.12"`, then `require "spin_storage/s3"`:
 ```ruby
 store = SpinStorage::S3.new(endpoint: "https://…", bucket: "files", region: "us-east-1",
   access_key_id: "…", secret_access_key: "…", max_bytes: 20 * 1024 * 1024, spool_dir: "var/spool")
-store.link(key, expires_in: 300)   # presigned GET URL, CRuby only
+store.link(key, expires_in: 300)   # presigned GET URL
 ```
 
-For a native build put the gem's `vendor/aws-sigv4-native` before the lib of exactly
-aws-sigv4 1.12.1 (plus aws-eventstream) on the load path. It stubs SigV4a, which Spinel
-refuses. Spinel also refuses `presign_url`, so native apps get links from
-`bridge/presign.rb` running on CRuby.
+A native build compiles aws-sigv4 as shipped. It needs a Spinel with
+[rubyspins/spinel#16](https://github.com/rubyspins/spinel/pull/16), which adds the OpenSSL
+pieces SigV4a uses and compiles in the `VERSION` file the gem reads at load.
 
 ## Guarantees
 
@@ -59,7 +58,7 @@ refuses. Spinel also refuses `presign_url`, so native apps get links from
 
 ## Tested
 
-CRuby 3.3, 3.4 and 4.0. Native with Spinel `2cee0d0120` on macOS 15 arm64 and Ubuntu 24.04.
+CRuby 3.3, 3.4 and 4.0. Native with Spinel `a4164a094c` on macOS 15 arm64 and Ubuntu 24.04.
 
 ```sh
 SPINEL_ROOT=… bin/verify               # checks, then the installed gem on both runtimes

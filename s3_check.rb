@@ -5,14 +5,13 @@
 require_relative "contract"
 require_relative "lib/spin_storage/s3"
 
-# Presigned URLs, fetched as a browser would. They come from S3_PRESIGN, a command
-# running bridge/presign.rb on CRuby, on both runtimes: Spinel refuses aws-sigv4's
-# presign_url (see bridge/presign.rb). The store decides expiry by its own clock, so wait
+# Presigned URLs from the store itself, fetched as a browser would. The store decides
+# expiry by its own clock, so wait
 # sleeps.
 class PresignedLinks
-  def initialize(command) = @command = command
+  def initialize(store) = @store = store
 
-  def link(key, seconds) = IO.popen([@command, key, seconds.to_s], &:read).strip
+  def link(key, seconds) = @store.link(key, expires_in: seconds)
   def extend(link) = link.sub(/X-Amz-Expires=([0-9]+)/) { "X-Amz-Expires=#{$1.to_i + 3600}" }
   def wait(seconds) = sleep(seconds + 1)
 
@@ -86,7 +85,7 @@ s3 = SpinStorage::S3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetch("
                          max_bytes: 4 * 1024 * 1024, spool_dir: spool)
 kept = contract(s3, "s3")
 second = s3.put(StringSource.new("second"), content_type: "text/plain").key
-links_contract(PresignedLinks.new(ENV.fetch("S3_PRESIGN")), kept, read_all(s3, kept), second, "s3")
+links_contract(PresignedLinks.new(s3), kept, read_all(s3, kept), second, "s3")
 check "s3: interrupted upload", raised { s3.put(PatternSource.new(2 * 1024 * 1024, 1024 * 1024), content_type: "text/plain") }, "IOError"
 check "s3: too large", raised { s3.put(PatternSource.new(4 * 1024 * 1024 + 1), content_type: "text/plain") }, "SpinStorage::TooLarge"
 check "s3: spool left empty", Dir.children(spool).length, 0

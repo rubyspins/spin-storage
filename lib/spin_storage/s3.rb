@@ -1,8 +1,7 @@
 # SpinStorage::S3: the same interface as SpinStorage::Filesystem, on an S3-compatible
 # object store (path-style URLs). Requests are signed with aws-sigv4's Signer. aws-sigv4
-# is not a dependency of spin-storage: add it to the Gemfile to use this adapter. For a
-# native build put vendor/aws-sigv4-native before aws-sigv4 1.12.1's lib on the load path
-# (see that file); CRuby uses the gem as shipped.
+# is not a dependency of spin-storage: add it to the Gemfile to use this adapter. It
+# compiles natively as shipped with Spinel from rubyspins/spinel#16 on.
 #
 #   store = SpinStorage::S3.new(endpoint: "http://127.0.0.1:9311", bucket: "files",
 #     region: "us-east-1", access_key_id: "...", secret_access_key: "...",

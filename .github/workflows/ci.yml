@@ -14,7 +14,8 @@ concurrency:
 permissions:
   contents: read
 env:
-  SPINEL_REV: 2cee0d0120746651d799d2841bee69864037b041
+  # rubyspins/spinel#16 merged: aws-sigv4 compiles natively as shipped.
+  SPINEL_REV: a4164a094c807d12bd9dbe0180b33fbdd994b3f8
   SPINOFF_REF: v0.8.4
   ROAD_REF: v0.7.0
   # Not RCLONE_*: rclone reads those variables as flags.
@@ -61,7 +62,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
-      - run: gem install --no-document sqlite3 aws-eventstream && gem install --no-document aws-sigv4 -v 1.12.1
+      - run: gem install --no-document sqlite3 aws-eventstream && gem install --no-document aws-sigv4
       - id: cache
         uses: actions/cache@v4
         with:

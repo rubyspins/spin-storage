@@ -1,9 +1,9 @@
 # Loads the S3 adapter and asks a store that is not listening, so the build and the error
-# path are checked without a network. For a native build put vendor/aws-sigv4-native
-# before aws-sigv4 1.12.1's lib:
+# path are checked without a network. A native build needs aws-sigv4's and
+# aws-eventstream's lib on the load path:
 #
 #   ruby -I lib examples/s3_offline.rb build/s3-offline
-#   $SPINEL_ROOT/bin/spinel --strict-require -I vendor/aws-sigv4-native -I "$AWS_SIGV4_LIB" \
+#   $SPINEL_ROOT/bin/spinel --strict-require -I "$AWS_SIGV4_LIB" \
 #     -I "$AWS_EVENTSTREAM_LIB" -I lib examples/s3_offline.rb -o build/s3-offline
 require "spin_storage/s3"
 
