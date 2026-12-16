@@ -22,9 +22,8 @@ cd "$(dirname "$0")/.."
 : "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
 export LANG="${LANG:-en_US.UTF-8}"
 gem_lib() { ruby -e "print Gem::Specification.find_by_name('$1', '$2').full_gem_path" 2>/dev/null; }
-# The native overlay replaces files of exactly aws-sigv4 1.12.1; CRuby uses the gem as shipped.
-SIGV4="$(gem_lib aws-sigv4 '= 1.12.1')/lib"; EVENTS="$(gem_lib aws-eventstream '>= 0')/lib"
-[ -d "$SIGV4" ] || { echo "install aws-sigv4 1.12.1: gem install aws-sigv4 -v 1.12.1"; exit 1; }
+SIGV4="$(gem_lib aws-sigv4 '~> 1.12')/lib"; EVENTS="$(gem_lib aws-eventstream '>= 0')/lib"
+[ -d "$SIGV4" ] || { echo "install aws-sigv4: gem install aws-sigv4"; exit 1; }
 TLS="${S3_TLS:-}"
 SERVER="${S3_SERVER:-rclone}"
 export S3_SERVER="$SERVER"
@@ -102,17 +101,11 @@ cleanup() { kill $server 2>/dev/null || true; }
 i=0; until curl -s -o /dev/null ${TLS:+--cacert "$W/tls/ca.pem"} "$S3_ENDPOINT/"; do i=$((i+1)); [ $i -lt 50 ] || { cat "$W/rclone.log"; exit 1; }; sleep 0.1; done
 server_version="$(rclone version | head -n 1)"
 fi
-cat > "$W/presign" <<SH
-#!/bin/sh
-exec ruby -I "$SIGV4" -I "$EVENTS" -I "$PWD/lib" "$PWD/bridge/presign.rb" "\$@"
-SH
-chmod +x "$W/presign"
-export S3_PRESIGN="$W/presign"
 echo "spinel $("$SPINEL_ROOT/bin/spinel" --version), aws-sigv4 $(basename "$(dirname "$SIGV4")"), $server_version"
 status=0
 ruby -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb "$W/ruby" > "$W/check-ruby.txt" 2>&1 || status=1
 echo "ruby:   $(tail -n 1 "$W/check-ruby.txt")"
-if "$SPINEL_ROOT/bin/spinel" --strict-require -I vendor/aws-sigv4-native -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb \
+if "$SPINEL_ROOT/bin/spinel" --strict-require -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb \
      -o "$W/check-native" > "$W/build.log" 2>&1; then
   grep -i 'refus' "$W/build.log" || echo "build:  no refusals"
   "$W/check-native" "$W/native" > "$W/check-native.txt" 2>&1 || status=1

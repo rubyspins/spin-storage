@@ -6,7 +6,7 @@
 #   SPINEL_ROOT=/path/to/spinel [SPINOFF_SRC=/path/to/spinoff ROAD_SRC=/path/to/spin-road] bin/verify
 #
 # SPINOFF_SRC and ROAD_SRC are checkouts, used only for bin/check's Road upload example.
-# The S3 steps need aws-sigv4 1.12.1 and aws-eventstream installed for CRuby.
+# The S3 steps need aws-sigv4 (~> 1.12) and aws-eventstream installed for CRuby.
 Encoding.default_external = Encoding::UTF_8
 
 require "fileutils"
@@ -15,7 +15,7 @@ require "rbconfig"
 require "tmpdir"
 
 ROOT = File.expand_path("..", __dir__)
-SIGV4 = "1.12.1"
+SIGV4 = "~> 1.12"
 
 def die(msg)
   warn "FAIL: #{msg}"
@@ -56,7 +56,7 @@ spinoff_src = env_dir("SPINOFF_SRC", required: false)
 road_src = env_dir("ROAD_SRC", required: false)
 spinel = File.join(spinel_root, "bin", "spinel")
 ENV["LC_ALL"] ||= "en_US.UTF-8"
-sigv4_lib = gem_lib("aws-sigv4", "= #{SIGV4}")
+sigv4_lib = gem_lib("aws-sigv4", SIGV4)
 events_lib = gem_lib("aws-eventstream", ">= 0")
 
 # 1. The library's own checks, CRuby against native.
@@ -108,16 +108,16 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
   out, = plain.call('begin; require "spin_storage/s3"; rescue LoadError => e; print e.message; end', "S3 without aws-sigv4")
   die "S3 without aws-sigv4 said: #{out.inspect}" unless out.include?('gem "aws-sigv4"')
   puts "PASS without aws-sigv4, require \"spin_storage/s3\" names the missing gem"
-  s3 = bundle.call("s3", "gem \"spin-storage\", \"= #{version}\"\ngem \"aws-sigv4\", \"= #{SIGV4}\"\n")
-  s3.call('require "spin_storage/s3"; SpinStorage::S3; abort("overlay loaded") if $LOADED_FEATURES.grep(/aws-sigv4-native/).any?',
+  s3 = bundle.call("s3", "gem \"spin-storage\", \"= #{version}\"\ngem \"aws-sigv4\", \"#{SIGV4}\"\n")
+  s3.call('require "spin_storage/s3"; SpinStorage::S3',
           "S3 with aws-sigv4")
-  puts "PASS with aws-sigv4 #{SIGV4}, the S3 adapter loads the gem as shipped"
+  puts "PASS with aws-sigv4 #{SIGV4}, the S3 adapter loads"
 
   # 4. The examples from the installed gem, CRuby against native.
   lib = File.join(path, "lib")
   examples = {
     "plain" => [[], "filesystem example, no other Ruby Spins gem"],
-    "s3_offline" => [[File.join(path, "vendor", "aws-sigv4-native"), sigv4_lib, events_lib], "S3 adapter with the native signer overlay"],
+    "s3_offline" => [[sigv4_lib, events_lib], "S3 adapter with aws-sigv4 as shipped"],
   }
   examples.each do |name, (extra, label)|
     FileUtils.cp(File.join(ROOT, "examples", "#{name}.rb"), app)

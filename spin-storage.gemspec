@@ -11,7 +11,6 @@ Gem::Specification.new do |s|
   s.homepage = "https://github.com/rubyspins/spin-storage"
   s.metadata = {"changelog_uri" => "https://github.com/rubyspins/spin-storage/blob/main/CHANGELOG.md",
                 "source_code_uri" => "https://github.com/rubyspins/spin-storage"}
-  s.files = Dir["lib/**/*.rb"] + Dir["vendor/aws-sigv4-native/**/*"] +
-            ["bridge/presign.rb", "spin_storage.rb", "spin-storage.rb", "README.md", "LICENSE", "CHANGELOG.md"]
+  s.files = Dir["lib/**/*.rb"] + ["spin_storage.rb", "spin-storage.rb", "README.md", "LICENSE", "CHANGELOG.md"]
   s.required_ruby_version = ">= 3.3"
 end
