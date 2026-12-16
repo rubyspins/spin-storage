@@ -1,0 +1,132 @@
+#!/usr/bin/env ruby
+# The release gate. Runs bin/check, then builds spin-storage as a gem, installs it in an
+# empty GEM_HOME outside any checkout and runs the examples from there on CRuby and as
+# native binaries, comparing the outputs, with and without the S3 adapter.
+#
+#   SPINEL_ROOT=/path/to/spinel [SPINOFF_SRC=/path/to/spinoff ROAD_SRC=/path/to/spin-road] bin/verify
+#
+# SPINOFF_SRC and ROAD_SRC are checkouts, used only for bin/check's Road upload example.
+# The S3 steps need aws-sigv4 1.12.1 and aws-eventstream installed for CRuby.
+Encoding.default_external = Encoding::UTF_8
+
+require "fileutils"
+require "open3"
+require "rbconfig"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+SIGV4 = "1.12.1"
+
+def die(msg)
+  warn "FAIL: #{msg}"
+  exit 1
+end
+
+def env_dir(name, required: true)
+  value = ENV.fetch(name, "")
+  return nil if value.empty? && !required
+  die "set #{name}" if value.empty?
+  dir = File.expand_path(value)
+  die "#{name} is not a directory: #{dir}" unless File.directory?(dir)
+  dir
+end
+
+def run(cmd, chdir:, env: {}, label: cmd.join(" "))
+  out, err, status = Open3.capture3(env, *cmd, chdir: chdir)
+  return [out, err] if status.success?
+  warn "FAIL [#{label}] (exit #{status.exitstatus})"
+  warn out unless out.empty?
+  warn err unless err.empty?
+  exit 1
+end
+
+def same(label, cruby, native)
+  return puts("PASS #{label}: identical (#{cruby.lines.size} lines)") if cruby == native
+  die "#{label} differs\n--- CRuby\n#{cruby}\n--- native\n#{native}"
+end
+
+def gem_lib(name, requirement)
+  Gem::Specification.find_by_name(name, requirement).full_gem_path + "/lib"
+rescue Gem::MissingSpecError
+  die "install #{name} #{requirement} for CRuby"
+end
+
+spinel_root = env_dir("SPINEL_ROOT")
+spinoff_src = env_dir("SPINOFF_SRC", required: false)
+road_src = env_dir("ROAD_SRC", required: false)
+spinel = File.join(spinel_root, "bin", "spinel")
+ENV["LC_ALL"] ||= "en_US.UTF-8"
+sigv4_lib = gem_lib("aws-sigv4", "= #{SIGV4}")
+events_lib = gem_lib("aws-eventstream", ">= 0")
+
+# 1. The library's own checks, CRuby against native.
+check_env = {}
+check_env["SPINOFF_LIB"] = File.join(spinoff_src, "lib") if spinoff_src
+check_env["ROAD_LIB"] = File.join(road_src, "lib") if road_src
+system(check_env, File.join(ROOT, "bin", "check"), chdir: ROOT) || die("bin/check")
+puts "PASS bin/check"
+
+Dir.mktmpdir("spin-storage-verify-") do |tmp|
+  tmp = File.realpath(tmp)
+  # 2. Build the gem and install it in an empty GEM_HOME. Only third-party gems
+  # (aws-sigv4, aws-eventstream) may come from the system gem directory.
+  file = File.join(tmp, "spin-storage.gem")
+  run(["gem", "build", "spin-storage.gemspec", "-o", file], chdir: ROOT)
+  home = File.join(tmp, "gems")
+  iso = {"GEM_HOME" => home, "GEM_PATH" => [home, Gem.default_dir].join(File::PATH_SEPARATOR),
+         "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil}
+  run(["gem", "install", "--local", "--no-document", file], chdir: tmp, env: iso)
+  app = File.join(tmp, "app")
+  FileUtils.mkdir_p(app)
+  path, = run([RbConfig.ruby, "-e", 'print Gem::Specification.find_by_name("spin-storage").full_gem_path'],
+              chdir: app, env: iso)
+  die "#{path} is not under the empty GEM_HOME" unless path.start_with?(home + "/")
+  version, = run([RbConfig.ruby, "-e", 'require "spin_storage"; print SpinStorage::VERSION'], chdir: app, env: iso)
+  die "installed #{version}, expected #{File.basename(path)}" unless path.end_with?("spin-storage-#{version}")
+  puts "PASS installed spin-storage #{version} in an empty GEM_HOME"
+
+  # 3. A plain Gemfile entry: Bundler.require and both require spellings load one copy, in
+  # either order. Without aws-sigv4 in the Gemfile the S3 adapter says what is missing.
+  bundle = lambda do |name, gemfile|
+    dir = File.join(app, "bundle-#{name}")
+    FileUtils.mkdir_p(dir)
+    File.write(File.join(dir, "Gemfile"), "source \"https://rubygems.org\"\n#{gemfile}")
+    env = iso.merge("BUNDLE_GEMFILE" => File.join(dir, "Gemfile"), "BUNDLE_PATH__SYSTEM" => "true")
+    run(["bundle", "install", "--local", "--quiet"], chdir: dir, env: env)
+    ->(code, label) { run(["bundle", "exec", "ruby", "-w", "-e", "require 'bundler/setup'; #{code}"], chdir: dir, env: env, label: label) }
+  end
+  plain = bundle.call("plain", "gem \"spin-storage\", \"= #{version}\"\n")
+  [
+    'Bundler.require; SpinStorage::Filesystem; require "spin_storage"; require "spin-storage"',
+    'require "spin_storage"; require "spin-storage"; Bundler.require',
+  ].each do |code|
+    _, err = plain.call("#{code}; n = $LOADED_FEATURES.grep(%r{/spin_storage\\.rb\\z}).size; " \
+                        "abort(\"loaded \#{n} times\") unless n == 1", code)
+    die "warnings for #{code}:\n#{err}" if err.match?(/already initialized|previous definition/)
+  end
+  puts "PASS Bundler.require and both require spellings load SpinStorage once"
+  out, = plain.call('begin; require "spin_storage/s3"; rescue LoadError => e; print e.message; end', "S3 without aws-sigv4")
+  die "S3 without aws-sigv4 said: #{out.inspect}" unless out.include?('gem "aws-sigv4"')
+  puts "PASS without aws-sigv4, require \"spin_storage/s3\" names the missing gem"
+  s3 = bundle.call("s3", "gem \"spin-storage\", \"= #{version}\"\ngem \"aws-sigv4\", \"= #{SIGV4}\"\n")
+  s3.call('require "spin_storage/s3"; SpinStorage::S3; abort("overlay loaded") if $LOADED_FEATURES.grep(/aws-sigv4-native/).any?',
+          "S3 with aws-sigv4")
+  puts "PASS with aws-sigv4 #{SIGV4}, the S3 adapter loads the gem as shipped"
+
+  # 4. The examples from the installed gem, CRuby against native.
+  lib = File.join(path, "lib")
+  examples = {
+    "plain" => [[], "filesystem example, no other Ruby Spins gem"],
+    "s3_offline" => [[File.join(path, "vendor", "aws-sigv4-native"), sigv4_lib, events_lib], "S3 adapter with the native signer overlay"],
+  }
+  examples.each do |name, (extra, label)|
+    FileUtils.cp(File.join(ROOT, "examples", "#{name}.rb"), app)
+    includes = [*extra, lib].flat_map { |dir| ["-I", dir] }
+    ruby_out, = run([RbConfig.ruby, "-I", lib, *(name == "plain" ? [] : ["-I", sigv4_lib, "-I", events_lib]),
+                     "#{name}.rb", "#{name}-ruby"], chdir: app, env: iso)
+    run([spinel, "--strict-require", *includes, "#{name}.rb", "-o", name], chdir: app, env: iso)
+    native_out, = run(["./#{name}", "#{name}-native"], chdir: app, env: iso)
+    same(label, ruby_out, native_out)
+  end
+end
+puts "ALL CHECKS PASSED"
