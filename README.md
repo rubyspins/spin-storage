@@ -53,8 +53,8 @@ refuses. Spinel also refuses `presign_url`, so native apps get links from
 - Two racing S3 deletes can both return true.
 - Filesystem `each_key` walks directories: fine for sweeps, slow for millions of objects.
 - Requests are not retried. A refused, dropped or timed-out connection raises `SpinStorage::Error`.
-- The S3 adapter has passed on AWS S3 (eu-central-1), Cloudflare R2, Garage 2.1.0 and
-  `rclone serve s3` (HTTP and HTTPS). rclone stores a body whose hash doesn't match the
+- The S3 adapter has passed on AWS S3 (eu-central-1), Cloudflare R2, Google Cloud Storage
+  (XML API with an HMAC key, region `auto`), Garage 2.1.0 and `rclone serve s3` (HTTP and HTTPS). rclone stores a body whose hash doesn't match the
   signed one; the others refuse it.
 
 ## Tested
