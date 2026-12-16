@@ -17,7 +17,8 @@ env:
   SPINEL_REV: 2cee0d0120746651d799d2841bee69864037b041
   SPINOFF_REF: v0.8.4
   ROAD_REF: v0.7.0
-  RCLONE_VERSION: v1.76.0
+  # Not RCLONE_*: rclone reads those variables as flags.
+  CI_RCLONE: v1.76.0
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -53,9 +54,9 @@ jobs:
           case "$RUNNER_OS-$RUNNER_ARCH" in
             Linux-X64) target=linux-amd64 ;; macOS-ARM64) target=osx-arm64 ;; *) target=osx-amd64 ;;
           esac
-          curl -fsSLo rclone.zip "https://downloads.rclone.org/$RCLONE_VERSION/rclone-$RCLONE_VERSION-$target.zip"
-          unzip -q rclone.zip && mkdir -p "$HOME/.local/bin" && mv "rclone-$RCLONE_VERSION-$target/rclone" "$HOME/.local/bin/"
-          rm -rf rclone.zip "rclone-$RCLONE_VERSION-$target"
+          curl -fsSLo rclone.zip "https://downloads.rclone.org/$CI_RCLONE/rclone-$CI_RCLONE-$target.zip"
+          unzip -q rclone.zip && mkdir -p "$HOME/.local/bin" && mv "rclone-$CI_RCLONE-$target/rclone" "$HOME/.local/bin/"
+          rm -rf rclone.zip "rclone-$CI_RCLONE-$target"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - uses: ruby/setup-ruby@v1
         with:
