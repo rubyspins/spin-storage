@@ -68,3 +68,5 @@ S3_SERVER=garage SPINEL_ROOT=… bin/s3-check   # on a Garage container (podman)
 S3_SERVER=external S3_ENDPOINT=… S3_REGION=… S3_BUCKET=… S3_ACCESS_KEY=… S3_SECRET_KEY=… bin/s3-check
 SPINEL_ROOT=… bin/memory               # peak RSS at 16 MiB and 1 GiB
 ```
+
+`rdoc --server` previews the API reference at http://localhost:4000 (RDoc 8.1 or later). The released one is at https://rubyspins.org/api/spin-storage/.
