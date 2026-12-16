@@ -20,7 +20,9 @@
 # The filename is kept as x-amz-meta-filename, percent-encoded (metadata headers are
 # ASCII), and the checksum as x-amz-meta-sha256. A missing key raises NotFound from get
 # and metadata; exist? is false; delete returns false. Other failures raise
-# SpinStorage::Error with the status and the start of the store's answer.
+# SpinStorage::Error with the status and the start of the store's answer, or the class of
+# the network error when the connection is refused, dropped or times out. Requests are not
+# retried. An untrusted TLS certificate raises OpenSSL::SSL::SSLError.
 begin
   require "aws-sigv4"
 rescue LoadError
@@ -176,8 +178,15 @@ module SpinStorage
       req.body_stream = body_io if body_io
       http = Net::HTTP.new(@host, @port)
       http.use_ssl = @https
-      http.start do |connection|
-        connection.request(req) { |response| yield response }
+      # Net::HTTP on CRuby retries an idempotent request once when the connection drops,
+      # but a PUT's body stream is spent by then: the retry would send no bytes and hang.
+      http.max_retries = 0
+      begin
+        http.start do |connection|
+          connection.request(req) { |response| yield response }
+        end
+      rescue EOFError, Errno::ECONNRESET, Errno::EPIPE, Errno::ECONNREFUSED, Timeout::Error => e
+        raise Error, "S3 #{method} failed: #{e.class}"
       end
     end
   end
