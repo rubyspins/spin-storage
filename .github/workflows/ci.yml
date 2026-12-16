@@ -14,8 +14,8 @@ concurrency:
 permissions:
   contents: read
 env:
-  # rubyspins/spinel#16: aws-sigv4 compiles natively as shipped. Road pins 2cee0d0120.
-  SPINEL_REV: a3c769563ce807ea725c48f35ea6be06d43c3c9b
+  # rubyspins/spinel#16 merged: aws-sigv4 compiles natively as shipped.
+  SPINEL_REV: a4164a094c807d12bd9dbe0180b33fbdd994b3f8
   SPINOFF_REF: v0.8.4
   ROAD_REF: v0.7.0
   # Not RCLONE_*: rclone reads those variables as flags.
