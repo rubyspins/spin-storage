@@ -129,6 +129,10 @@ def contract(store, label)
   check "#{label}: checksum recorded", stored.sha256 == big.sha.hexdigest, true
   check "#{label}: empty filename", store.metadata(stored.key).filename, ""
 
+  empty = store.put(StringSource.new(""), content_type: "text/plain", filename: "empty.txt")
+  check "#{label}: empty file", [empty.size, store.metadata(empty.key).size, read_all(store, empty.key)], [0, 0, ""]
+  store.delete(empty.key)
+
   same = store.put(StringSource.new(png), content_type: "image/png", filename: "猫の写真 ✓.png")
   check "#{label}: same bytes, new key", same.key != meta.key, true
   check "#{label}: delete", [store.delete(same.key), store.exist?(same.key), store.delete(same.key)], [true, false, false]

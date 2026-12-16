@@ -36,6 +36,35 @@ class PresignedLinks
   end
 end
 
+# Sends different bytes of the same length than the ones it hashed and signed, as a
+# corrupted upload would. A store that checks the signed payload hash refuses them.
+class CorruptingS3 < SpinStorage::S3
+  def send_request(method, key, headers, body_io)
+    return super unless method == "PUT"
+    bytes = body_io.read.to_s.b
+    bytes.setbyte(0, bytes.getbyte(0) ^ 0xff) if bytes.bytesize > 0
+    path = File.join(File.dirname(body_io.path), "corrupt-#{key}")
+    File.binwrite(path, bytes)
+    begin
+      File.open(path, "rb") { |corrupt| super(method, key, headers, corrupt) }
+    ensure
+      File.delete(path) if File.exist?(path)
+    end
+  end
+end
+
+# A store that answers 503, or drops the connection: put, get, exist? and delete fail,
+# and nothing is left in the spool.
+def faults(label, endpoint, spool)
+  store = SpinStorage::S3.new(endpoint: endpoint, bucket: "b", region: "us-east-1", access_key_id: "a",
+                              secret_access_key: "s", max_bytes: 1024, spool_dir: spool)
+  key = "0123456789abcdef0123456789abcdef"
+  check "#{label}: put", raised { store.put(StringSource.new("x"), content_type: "text/plain") }, "SpinStorage::Error"
+  check "#{label}: get", raised { store.get(key) { |_| nil } }, "SpinStorage::Error"
+  check "#{label}: exist?", raised { store.exist?(key) }, "SpinStorage::Error"
+  check "#{label}: spool left empty", Dir.children(spool).length, 0
+end
+
 dir = ARGV.length > 0 ? ARGV[0] : "build/s3"
 Dir.mkdir(File.dirname(dir)) unless Dir.exist?(File.dirname(dir))
 Dir.mkdir(dir) unless Dir.exist?(dir)
@@ -66,6 +95,23 @@ wrong = SpinStorage::S3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetc
                             max_bytes: 1024, spool_dir: spool)
 check "s3: wrong secret refused", raised { wrong.put(StringSource.new("x"), content_type: "text/plain") }, "SpinStorage::Error"
 check "s3: bad max_bytes", raised { SpinStorage::S3.new(endpoint: "http://127.0.0.1:1", bucket: "b", region: "r", access_key_id: "a", secret_access_key: "s", max_bytes: 0, spool_dir: spool) }, "ArgumentError"
+corrupting = CorruptingS3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetch("S3_BUCKET"), region: ENV.fetch("S3_REGION", "us-east-1"),
+                              access_key_id: ENV.fetch("S3_ACCESS_KEY"), secret_access_key: ENV.fetch("S3_SECRET_KEY"),
+                              max_bytes: 1024, spool_dir: spool)
+# rclone serve s3 stores the mismatched bytes anyway (see README); every other store refuses them.
+outcome = begin
+  stray = corrupting.put(StringSource.new("payload"), content_type: "text/plain").key
+  s3.delete(stray)
+  "stored"
+rescue SpinStorage::Error
+  "refused"
+end
+check "s3: wrong payload hash", outcome, ENV.fetch("S3_SERVER", "rclone") == "rclone" ? "stored" : "refused"
+check "s3: spool left empty after the refused hash", Dir.children(spool).length, 0
+if ENV.fetch("S3_FAULT_503", "") != ""
+  faults("s3 fault 503", ENV.fetch("S3_FAULT_503"), spool)
+  faults("s3 fault drop", ENV.fetch("S3_FAULT_DROP"), spool)
+end
 [kept, second].each { |key| s3.delete(key) }
 
 puts $failures == 0 ? "all checks pass" : "#{$failures} checks failed"
