@@ -81,6 +81,7 @@ jobs:
           git clone --depth 1 --branch "$ROAD_REF" https://github.com/rubyspins/spin-road.git "$ROAD_SRC"
       - run: bin/verify
       - run: bin/s3-check
+      - run: S3_TLS=1 bin/s3-check
       - run: git diff --check
       - if: always()
         uses: actions/upload-artifact@v4

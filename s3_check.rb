@@ -21,7 +21,7 @@ class PresignedLinks
     out = "".b
     code = ""
     answer = +""
-    Net::HTTP.start(uri.host.to_s, uri.port.to_i) do |http|
+    Net::HTTP.start(uri.host.to_s, uri.port.to_i, use_ssl: uri.scheme == "https") do |http|
       http.request(Net::HTTP::Get.new(uri.request_uri)) do |response|
         code = response.code
         response.read_body { |chunk| code == "200" ? out << chunk : answer << chunk }
@@ -38,6 +38,18 @@ dir = ARGV.length > 0 ? ARGV[0] : "build/s3"
 Dir.mkdir(File.dirname(dir)) unless Dir.exist?(File.dirname(dir))
 Dir.mkdir(dir) unless Dir.exist?(dir)
 spool = File.join(dir, "spool")
+# "untrusted": the store's certificate is not signed by a trusted CA, so every call must
+# fail before anything is sent.
+if ARGV.length > 1 && ARGV[1] == "untrusted"
+  store = SpinStorage::S3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetch("S3_BUCKET"), region: "us-east-1",
+                              access_key_id: ENV.fetch("S3_ACCESS_KEY"), secret_access_key: ENV.fetch("S3_SECRET_KEY"),
+                              max_bytes: 1024, spool_dir: spool)
+  check "s3 tls: untrusted certificate refused on put", raised { store.put(StringSource.new("x"), content_type: "text/plain") }, "OpenSSL::SSL::SSLError"
+  check "s3 tls: untrusted certificate refused on exist?", raised { store.exist?("0123456789abcdef0123456789abcdef") }, "OpenSSL::SSL::SSLError"
+  check "s3 tls: spool left empty", Dir.children(spool).length, 0
+  puts $failures == 0 ? "all checks pass" : "#{$failures} checks failed"
+  exit($failures == 0 ? 0 : 1)
+end
 s3 = SpinStorage::S3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetch("S3_BUCKET"), region: "us-east-1",
                          access_key_id: ENV.fetch("S3_ACCESS_KEY"), secret_access_key: ENV.fetch("S3_SECRET_KEY"),
                          max_bytes: 4 * 1024 * 1024, spool_dir: spool)
