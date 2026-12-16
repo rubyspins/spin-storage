@@ -1,0 +1,50 @@
+#!/bin/sh
+# Runs check.rb on CRuby, compiles the same file with Spinel, runs the binary and diffs
+# the two outputs; each run also asserts its own values.
+#
+#   SPINEL_ROOT=/path/to/spinel bin/check
+#
+# With ROAD_LIB (Road 0.5.2 or later) and SPINOFF_LIB (spin-off 0.8.3 or later) it also
+# runs the Road upload example (examples/documents_check.rb) on both runtimes.
+set -eu
+cd "$(dirname "$0")/.."
+: "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
+export LANG="${LANG:-en_US.UTF-8}"
+rm -rf build && mkdir -p build
+echo "spinel $("$SPINEL_ROOT/bin/spinel" --version) at $(git -C "$SPINEL_ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo unknown), $(ruby -v)"
+status=0
+ruby -I lib check.rb build/data-ruby > build/check-ruby.txt 2>&1 || status=1
+echo "ruby:   $(tail -n 1 build/check-ruby.txt)"
+if "$SPINEL_ROOT/bin/spinel" --strict-require -I lib check.rb -o build/check-native > build/check-native.build.log 2>&1; then
+  grep -i 'refus' build/check-native.build.log || echo "build:  no refusals"
+  build/check-native build/data-native > build/check-native.txt 2>&1 || status=1
+  echo "native: $(tail -n 1 build/check-native.txt)"
+  if diff build/check-ruby.txt build/check-native.txt > build/check.diff; then
+    echo "parity: outputs identical ($(($(wc -l < build/check-ruby.txt) + 0)) lines)"
+  else
+    echo "parity: outputs differ (build/check.diff)"; status=1
+  fi
+else
+  echo "build:  failed (build/check-native.build.log)"; tail -n 8 build/check-native.build.log; status=1
+fi
+if [ -n "${ROAD_LIB:-}" ] && [ -n "${SPINOFF_LIB:-}" ]; then
+  export DOCUMENTS_LINK_SECRET=check-only-secret-not-for-production DOCUMENTS_BUSY_MS=100
+  ruby -I lib -I "$SPINOFF_LIB" -I "$ROAD_LIB" examples/documents_check.rb build/documents-ruby > build/documents-ruby.txt 2>&1 || status=1
+  echo "documents ruby:   $(tail -n 1 build/documents-ruby.txt)"
+  if "$SPINEL_ROOT/bin/spinel" --strict-require -I lib -I "$SPINOFF_LIB" -I "$ROAD_LIB" examples/documents_check.rb \
+       -o build/documents-native > build/documents.build.log 2>&1; then
+    grep -i 'refus' build/documents.build.log || echo "documents build:  no refusals"
+    build/documents-native build/documents-native-data > build/documents-native.txt 2>&1 || status=1
+    echo "documents native: $(tail -n 1 build/documents-native.txt)"
+    if diff build/documents-ruby.txt build/documents-native.txt > build/documents.diff; then
+      echo "documents parity: outputs identical ($(($(wc -l < build/documents-ruby.txt) + 0)) lines)"
+    else
+      echo "documents parity: outputs differ (build/documents.diff)"; status=1
+    fi
+  else
+    echo "documents build:  failed (build/documents.build.log)"; tail -n 8 build/documents.build.log; status=1
+  fi
+else
+  echo "documents: skipped (set ROAD_LIB and SPINOFF_LIB to run the Road upload example)"
+fi
+exit $status

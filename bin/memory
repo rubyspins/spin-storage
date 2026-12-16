@@ -1,0 +1,24 @@
+#!/bin/sh
+# Peak RSS of memory.rb at 16 MiB and 1 GiB, on CRuby and natively. A streamed put and
+# get should cost the same memory at both sizes.
+#
+#   SPINEL_ROOT=/path/to/spinel bin/memory
+set -eu
+cd "$(dirname "$0")/.."
+: "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
+mkdir -p build/memory
+"$SPINEL_ROOT/bin/spinel" --strict-require -I lib memory.rb -o build/memory-native > build/memory.build.log 2>&1
+peak() { # prints the peak RSS in MiB of the command
+  if [ "$(uname)" = Darwin ]; then
+    /usr/bin/time -l "$@" 2> build/memory/time.txt
+    awk '/maximum resident set size/ { printf "peak RSS %.1f MiB", $1 / 1048576 }' build/memory/time.txt
+  else # memory.rb prints VmHWM from /proc itself
+    "$@" | tr '\n' ' '
+  fi
+}
+for size in 16 1024; do
+  r=$(peak ruby -I lib memory.rb $size build/memory | tr '\n' ' ')
+  n=$(peak build/memory-native $size build/memory | tr '\n' ' ')
+  echo "ruby   $r"
+  echo "native $n"
+done
