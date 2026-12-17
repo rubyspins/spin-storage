@@ -58,7 +58,7 @@ pieces SigV4a uses and compiles in the `VERSION` file the gem reads at load.
 
 ## Tested
 
-CRuby 3.3, 3.4 and 4.0. Native with Spinel `a4164a094c` on macOS 15 arm64 and Ubuntu 24.04.
+CRuby 3.3, 3.4 and 4.0. Native with Spinel `4179478788` on macOS 15 arm64 and Ubuntu 24.04.
 
 ```sh
 SPINEL_ROOT=… bin/verify               # checks, then the installed gem on both runtimes
