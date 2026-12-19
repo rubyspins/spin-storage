@@ -126,5 +126,19 @@ if "$SPINEL_ROOT/bin/spinel" --strict-require -I "$SIGV4" -I "$EVENTS" -I lib s3
 else
   echo "build:  failed ($W/build.log)"; grep -v warning "$W/build.log" | tail -n 5; status=1
 fi
+# The same checks built with sig/: refused where the code contradicts or drops a signature
+# (--strict-rbs), aborting where a value reaches a signed slot with another type.
+if "$SPINEL_ROOT/bin/spinel" --strict-require --no-inline-rbs --rbs sig --strict-rbs "--cc=${CC:-cc} -DSP_RBS_CHECK" \
+     -I "$SIGV4" -I "$EVENTS" -I lib s3_check.rb -o "$W/check-rbs" > "$W/build-rbs.log" 2>&1; then
+  "$W/check-rbs" "$W/rbs" > "$W/check-rbs.txt" 2>&1 || status=1
+  echo "rbs:    $(tail -n 1 "$W/check-rbs.txt")"
+  if diff "$W/check-ruby.txt" "$W/check-rbs.txt" > "$W/check-rbs.diff"; then
+    echo "parity (rbs): outputs identical ($(($(wc -l < "$W/check-ruby.txt") + 0)) lines)"
+  else
+    echo "parity (rbs): outputs differ ($W/check-rbs.diff)"; status=1
+  fi
+else
+  echo "build (rbs): failed ($W/build-rbs.log)"; grep -v warning "$W/build-rbs.log" | tail -n 5; status=1
+fi
 [ "$SERVER" != rclone ] || echo "bucket after the checks: $(find "$W/data/spin-test" -type f | wc -l | tr -d ' ') objects"
 exit $status

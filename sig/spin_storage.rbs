@@ -1,0 +1,146 @@
+# Public signatures of SpinStorage, written by hand. They describe what the code does, not
+# what we would like it to do: Spinel builds with `--rbs sig` trust them and emit native
+# code from them, so a wrong signature here is a wrong program there. Change them with
+# the code, and run `rbs -I sig validate` and bin/check (which builds with them).
+#
+# Arguments are still checked at run time: a key that is not 32 hex digits raises
+# InvalidKey, a bad content type or filename and a max_bytes or expires_in out of range
+# raise ArgumentError. The values the checks look at (check_key, check_filename, a Links
+# secret, Links#verify's expires and signature) are untyped where the code accepts any
+# value and refuses it itself.
+module SpinStorage
+  VERSION: String
+
+  CHUNK: Integer
+  KEY: Regexp
+
+  class Error < StandardError
+  end
+
+  class InvalidKey < Error
+  end
+
+  class NotFound < Error
+  end
+
+  class TooLarge < Error
+  end
+
+  class LinkExpired < Error
+  end
+
+  class BadSignature < Error
+  end
+
+  # What a put reads: anything with read(n) that returns nil at the end (an IO, a
+  # StringIO, a Rack input).
+  interface _Readable
+    def read: (Integer length) -> String?
+  end
+
+  # The storage interface both adapters (Filesystem and S3) have, for code that takes either.
+  interface _Store
+    def put: (_Readable io, content_type: String, ?filename: String?) -> Metadata
+    def get: (String key) { (String chunk) -> void } -> Integer
+    def metadata: (String key) -> Metadata
+    def exist?: (String key) -> bool
+    def delete: (String key) -> bool
+  end
+
+  # What a put records next to the bytes.
+  class Metadata
+    attr_reader key: String
+    attr_reader size: Integer
+    attr_reader sha256: String
+    attr_reader content_type: String
+
+    # The original filename, "" when none was given.
+    attr_reader filename: String
+
+    def initialize: (String key, Integer size, String sha256, String content_type, String filename) -> void
+    def to_s: () -> String
+  end
+
+  # The key; raises InvalidKey unless it is 32 lowercase hex digits.
+  def self.check_key: (untyped key) -> String
+
+  # The content type; raises ArgumentError unless it is a MIME type of 3 to 255 printable
+  # bytes.
+  def self.check_content_type: (untyped type) -> String
+
+  # The filename as UTF-8, "" for nil; raises ArgumentError for invalid UTF-8, control
+  # characters or more than 255 bytes.
+  def self.check_filename: (untyped name) -> String
+
+  # Short-lived signed links to objects of a store whose bytes the app serves.
+  class Links
+    MAX_SECONDS: Integer
+
+    # Raises ArgumentError for a secret shorter than 32 bytes.
+    def initialize: (untyped secret) -> void
+
+    # The query string "expires=…&signature=…". Raises ArgumentError for expires_in outside
+    # 1..MAX_SECONDS.
+    def sign: (String key, expires_in: Integer, ?now: Time) -> String
+
+    # The key when the link holds. Raises InvalidKey, BadSignature or LinkExpired.
+    def verify: (String key, untyped expires, untyped signature, ?now: Time) -> String
+  end
+
+  # Objects as files under root.
+  class Filesystem
+    attr_reader root: String
+    attr_reader max_bytes: Integer
+
+    # Raises ArgumentError unless max_bytes is a positive Integer.
+    def initialize: (String root, max_bytes: Integer) -> void
+
+    # Streams io into a new object. Raises TooLarge past max_bytes; a failed put leaves
+    # nothing behind.
+    def put: (_Readable io, content_type: String, ?filename: String?) -> Metadata
+
+    # Yields the bytes in chunks of up to CHUNK bytes; returns the size. Raises NotFound.
+    def get: (String key) { (String chunk) -> void } -> Integer
+
+    # Raises NotFound.
+    def metadata: (String key) -> Metadata
+
+    def exist?: (String key) -> bool
+
+    # Where the bytes are on disk. Raises NotFound.
+    def path: (String key) -> String
+
+    # false when there was no object.
+    def delete: (String key) -> bool
+
+    # Yields every stored key.
+    def each_key: () { (String key) -> void } -> nil
+
+    # How many temp files of unfinished puts older than age_s were removed.
+    def clean_partial: (Numeric age_s, ?Time now) -> Integer
+  end
+
+  # The same interface on an S3-compatible store (spin_storage/s3, needs aws-sigv4).
+  # Failed requests raise Error.
+  class S3
+    attr_reader bucket: String
+    attr_reader max_bytes: Integer
+
+    # Raises ArgumentError unless max_bytes is a positive Integer.
+    def initialize: (endpoint: String, bucket: String, region: String, access_key_id: String,
+                     secret_access_key: String, max_bytes: Integer, spool_dir: String) -> void
+
+    def put: (_Readable io, content_type: String, ?filename: String?) -> Metadata
+    def get: (String key) { (String chunk) -> void } -> Integer
+    def metadata: (String key) -> Metadata
+    def exist?: (String key) -> bool
+    def delete: (String key) -> bool
+
+    # A presigned GET URL. Raises ArgumentError for expires_in outside 1..Links::MAX_SECONDS.
+    def link: (String key, expires_in: Integer, ?now: Time) -> String
+
+    # The filename percent-encoded for an ASCII metadata header, and back.
+    def self.encode_name: (String name) -> String
+    def self.decode_name: (String text) -> String
+  end
+end

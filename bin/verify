@@ -1,7 +1,8 @@
 #!/usr/bin/env ruby
 # The release gate. Runs bin/check, then builds spin-storage as a gem, installs it in an
-# empty GEM_HOME outside any checkout and runs the examples from there on CRuby and as
-# native binaries, comparing the outputs, with and without the S3 adapter.
+# empty GEM_HOME outside any checkout, checks the gem ships sig/, and runs the examples
+# from there on CRuby and as native binaries (without signatures and with the gem's own),
+# comparing the outputs, with and without the S3 adapter.
 #
 #   SPINEL_ROOT=/path/to/spinel [SPINOFF_SRC=/path/to/spinoff ROAD_SRC=/path/to/spin-road] bin/verify
 #
@@ -113,7 +114,16 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
           "S3 with aws-sigv4")
   puts "PASS with aws-sigv4 #{SIGV4}, the S3 adapter loads"
 
-  # 4. The examples from the installed gem, CRuby against native.
+  # 4. The signatures ship in the gem, as the source has them.
+  sig = File.join(path, "sig")
+  shipped = Dir.glob("**/*.rbs", base: sig).sort
+  die "the installed gem has no sig/*.rbs" if shipped.empty?
+  die "the gem's sig/ differs from the source's" unless shipped == Dir.glob("**/*.rbs", base: File.join(ROOT, "sig")).sort &&
+    shipped.all? { |f| File.read(File.join(sig, f)) == File.read(File.join(ROOT, "sig", f)) }
+  puts "PASS the gem ships its signatures (#{shipped.join(", ")})"
+
+  # 5. The examples from the installed gem, CRuby against native, built without signatures
+  # and with the gem's own, --strict-rbs.
   lib = File.join(path, "lib")
   examples = {
     "plain" => [[], "filesystem example, no other Ruby Spins gem"],
@@ -124,9 +134,13 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
     includes = [*extra, lib].flat_map { |dir| ["-I", dir] }
     ruby_out, = run([RbConfig.ruby, "-I", lib, *(name == "plain" ? [] : ["-I", sigv4_lib, "-I", events_lib]),
                      "#{name}.rb", "#{name}-ruby"], chdir: app, env: iso)
-    run([spinel, "--strict-require", *includes, "#{name}.rb", "-o", name], chdir: app, env: iso)
+    run([spinel, "--strict-require", "--no-inline-rbs", *includes, "#{name}.rb", "-o", name], chdir: app, env: iso)
     native_out, = run(["./#{name}", "#{name}-native"], chdir: app, env: iso)
     same(label, ruby_out, native_out)
+    run([spinel, "--strict-require", "--no-inline-rbs", "--rbs", sig, "--strict-rbs", *includes, "#{name}.rb", "-o", "#{name}-rbs"],
+        chdir: app, env: iso)
+    rbs_out, = run(["./#{name}-rbs", "#{name}-rbs-data"], chdir: app, env: iso)
+    same("#{label}, with the gem's signatures", ruby_out, rbs_out)
   end
 end
 puts "ALL CHECKS PASSED"

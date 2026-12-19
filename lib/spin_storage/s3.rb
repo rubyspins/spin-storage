@@ -110,7 +110,7 @@ module SpinStorage
       response = send_request("HEAD", key, {}, nil)
       raise NotFound, "no object #{key}" if response.code == "404"
       raise Error, "S3 HEAD #{response.code}" unless response.code == "200"
-      Metadata.new(key, response["content-length"].to_i, response["x-amz-meta-sha256"].to_s,
+      Metadata.new(key, response["content-length"].to_s.to_i, response["x-amz-meta-sha256"].to_s,
                    response["content-type"].to_s, S3.decode_name(response["x-amz-meta-filename"].to_s))
     end
 

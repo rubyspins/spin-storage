@@ -56,12 +56,35 @@ pieces SigV4a uses and compiles in the `VERSION` file the gem reads at load.
   (XML API with an HMAC key, region `auto`), Garage 2.1.0 and `rclone serve s3` (HTTP and HTTPS). rclone stores a body whose hash doesn't match the
   signed one; the others refuse it.
 
+## Type signatures
+
+The gem ships RBS signatures for its public API in `sig/spin_storage.rbs`: `Filesystem`,
+`S3`, `Metadata`, `Links`, the key and content checks and the errors, with `_Store`, the
+interface both adapters have. Editors and type checkers that read RBS pick them up from
+the installed gem, and `rbs -I sig validate` checks them.
+
+Spinel can take them too (`--rbs`). It trusts a signature and emits native code from it,
+so `--strict-rbs` is worth passing with it: it refuses a build where the code contradicts
+or silently drops a signature.
+
+```sh
+lib() { ruby -e "print Gem::Specification.find_by_name('$1').full_gem_path"; }
+spinel --strict-require --rbs "$(lib spin-storage)/sig" --strict-rbs \
+  -I "$(lib spin-storage)/lib" app.rb -o app
+```
+
+With `--rbs`, a call that passes a statically wrong type, such as a Symbol content type,
+is a compile error instead of an `ArgumentError` at run time. Values whose type is known
+only at run time still reach SpinStorage's own checks and raise as on CRuby. Keep `sig/`
+in step with the code: a wrong signature is a wrong native program.
+
 ## Tested
 
 CRuby 3.3, 3.4 and 4.0. Native with Spinel `4179478788` on macOS 15 arm64 and Ubuntu 24.04.
 
 ```sh
-SPINEL_ROOT=… bin/verify               # checks, then the installed gem on both runtimes
+SPINEL_ROOT=… bin/verify               # checks, then the installed gem on both runtimes,
+                                       # natively without signatures and with sig/
 SPINEL_ROOT=… bin/s3-check             # S3 contract on rclone; S3_TLS=1 for HTTPS
 S3_SERVER=garage SPINEL_ROOT=… bin/s3-check   # on a Garage container (podman)
 S3_SERVER=external S3_ENDPOINT=… S3_REGION=… S3_BUCKET=… S3_ACCESS_KEY=… S3_SECRET_KEY=… bin/s3-check

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- RBS signatures for the public API in `sig/spin_storage.rbs`, shipped in the gem. CI
+  validates them with `rbs`, and `bin/check`, `bin/verify` and `bin/s3-check` also build
+  their checks and examples with them under Spinel's `--strict-rbs` and `-DSP_RBS_CHECK`,
+  compared with CRuby byte for byte.
+- `S3#metadata` reads the content length with `.to_s.to_i`, so native code gets an
+  Integer size. The value is unchanged (a missing header is still 0).
+
 ## 0.2.0 (2026-12-16)
 
 - The S3 adapter compiles natively with aws-sigv4 as shipped, on Spinel `a4164a094c` or later
