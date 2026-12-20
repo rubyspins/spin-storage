@@ -72,6 +72,34 @@ module SpinStorage
   # characters or more than 255 bytes.
   def self.check_filename: (untyped name) -> String
 
+  SIGNATURES: Hash[Regexp, String]
+  SIZE_UNITS: Hash[String, Integer]
+  HUMAN_UNITS: Array[String]
+
+  # Content type from a file's first bytes, or "application/octet-stream".
+  def self.sniff: (String path) -> String
+
+  # Safe basename for uploads and headers.
+  def self.sanitize_filename: (untyped name, ?default: String) -> String
+
+  # RFC 5987 Content-Disposition header value.
+  def self.content_disposition: (String kind, untyped filename) -> String
+
+  # Base64 MD5 checksum, streamed in fixed chunks.
+  def self.checksum_md5: (String path, ?chunk_size: Integer) ?{ (Integer bytes) -> void } -> String
+
+  # Recursive mkdir, safe under concurrent workers.
+  def self.make_dir: (String dir) -> nil
+
+  # Deletes path and prunes empty parent directories inside root.
+  def self.remove_file: (String? path, ?root: String?) -> nil
+
+  # Parses byte sizes like "25MB" or "1.5 GB" (1024-based), or nil.
+  def self.parse_size: (untyped value) -> Integer?
+
+  # Formats bytes with 3 significant digits (1024-based), e.g. "25 MB", "1.5 KB".
+  def self.human_size: (Integer bytes) -> String
+
   # Short-lived signed links to objects of a store whose bytes the app serves.
   class Links
     MAX_SECONDS: Integer

@@ -11,7 +11,8 @@ Gem::Specification.new do |s|
   s.homepage = "https://github.com/rubyspins/spin-storage"
   s.metadata = {"changelog_uri" => "https://github.com/rubyspins/spin-storage/blob/main/CHANGELOG.md",
                 "source_code_uri" => "https://github.com/rubyspins/spin-storage"}
-  s.files = Dir["lib/**/*.rb"] + Dir["sig/**/*.rbs"] + ["spin_storage.rb", "spin-storage.rb", "README.md", "LICENSE", "CHANGELOG.md"]
+  s.files = Dir["lib/**/*.rb"] + Dir["sig/**/*.rbs"] + Dir["spin_storage/*.rb"] +
+            ["spin.toml", "spin_storage.rb", "spin-storage.rb", "README.md", "LICENSE", "CHANGELOG.md"]
   s.required_ruby_version = ">= 3.3"
   # rbs -I sig validate checks the signatures in sig/ (CI runs it).
   s.add_development_dependency "rbs", ">= 3.4", "< 5"

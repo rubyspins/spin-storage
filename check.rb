@@ -31,5 +31,28 @@ reopened = SpinStorage::Filesystem.new(root, max_bytes: 10)
 check "filesystem: survives reopening", reopened.metadata(kept).filename, "猫の写真 ✓.png"
 check "filesystem: bad max_bytes", raised { SpinStorage::Filesystem.new(root, max_bytes: 0) }, "ArgumentError"
 
+# File, size and header helpers.
+png = File.join(DIR, "sample.png")
+File.binwrite(png, "\x89PNG\r\n\x1A\nrest".b)
+check "helpers: sniff png", SpinStorage.sniff(png), "image/png"
+txt = File.join(DIR, "sample.txt")
+File.binwrite(txt, "<html>not safe</html>")
+check "helpers: sniff unknown", SpinStorage.sniff(txt), "application/octet-stream"
+check "helpers: sanitize_filename", SpinStorage.sanitize_filename("..\\dir/..hidden\x00name.png"), "hiddenname.png"
+check "helpers: sanitize_filename empty", SpinStorage.sanitize_filename("..."), "upload"
+check "helpers: content_disposition", SpinStorage.content_disposition("inline", "猫 \"a\".png"),
+      "inline; filename=\"_ _a_.png\"; filename*=UTF-8''%E7%8C%AB%20%22a%22.png"
+chunks = 0
+check "helpers: checksum_md5", SpinStorage.checksum_md5(txt, chunk_size: 4) { |n| chunks += n }, Digest::MD5.base64digest("<html>not safe</html>")
+check "helpers: checksum_md5 streamed", chunks, 21
+nested = File.join(DIR, "prune", "aa", "bb", "file")
+SpinStorage.make_dir(File.dirname(nested))
+File.write(nested, "ok")
+SpinStorage.remove_file(nested, root: File.join(DIR, "prune"))
+check "helpers: remove_file prunes empty dirs", Dir.exist?(File.join(DIR, "prune", "aa")), false
+check "helpers: parse_size", [SpinStorage.parse_size("25MB"), SpinStorage.parse_size("1.5 GB"), SpinStorage.parse_size("0")], [26_214_400, 1_610_612_736, nil]
+check "helpers: human_size", [SpinStorage.human_size(1), SpinStorage.human_size(900), SpinStorage.human_size(1536), SpinStorage.human_size(26_214_400)],
+      ["1 Byte", "900 Bytes", "1.5 KB", "25 MB"]
+
 puts $failures == 0 ? "all checks pass" : "#{$failures} checks failed"
 exit($failures == 0 ? 0 : 1)
