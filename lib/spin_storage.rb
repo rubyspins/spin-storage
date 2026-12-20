@@ -181,7 +181,8 @@ module SpinStorage
              end
     shift = 10**places
     rounded = (bytes * shift * 2 + scale) / (scale * 2)
-    digits = places.zero? ? "" : (rounded % shift).to_s.rjust(places, "0").sub(/0+\z/, "")
+    digits = places.zero? ? "" : (rounded % shift).to_s.rjust(places, "0")
+    digits = digits.chop while digits.end_with?("0")
     "#{rounded / shift}#{digits.empty? ? "" : ".#{digits}"} #{HUMAN_UNITS[unit]}"
   end
 
