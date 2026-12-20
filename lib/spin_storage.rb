@@ -82,6 +82,109 @@ module SpinStorage
     name.dup.force_encoding("UTF-8")
   end
 
+  # SVG, HTML and anything else unrecognized is application/octet-stream.
+  SIGNATURES = {
+    /\A\x89PNG\r\n\x1A\n/n => "image/png", /\A\xFF\xD8\xFF/n => "image/jpeg",
+    /\AGIF8[79]a/n => "image/gif", /\ARIFF.{4}WEBP/mn => "image/webp",
+    /\A%PDF-/n => "application/pdf", /\A.{4}ftypM4[AB] /mn => "audio/mp4",
+    /\A.{4}ftypqt  /mn => "video/quicktime", /\A.{4}ftyp/mn => "video/mp4",
+    /\A\x1A\x45\xDF\xA3.*webm/mn => "video/webm", /\AOggS/n => "audio/ogg",
+    /\ARIFF.{4}WAVE/mn => "audio/wav", /\AfLaC/n => "audio/flac", /\A(?:ID3|\xFF[\xE0-\xFF])/n => "audio/mpeg"
+  }.freeze
+  SIZE_UNITS = {"" => 1, "b" => 1, "kb" => 1024, "mb" => 1024 * 1024, "gb" => 1024 * 1024 * 1024}.freeze
+  HUMAN_UNITS = %w[KB MB GB TB].freeze
+
+  # Content type from a file's first bytes, never from a client header or extension.
+  def self.sniff(path)
+    bytes = File.open(path, "rb") { |io| io.read(512) } || ""
+    found = SIGNATURES.find { |signature, _type| bytes.match?(signature) }
+    found ? found[1] : "application/octet-stream"
+  end
+
+  # Safe basename for uploads and headers: valid UTF-8, no path or control chars, up to 200 chars.
+  def self.sanitize_filename(name, default: "upload")
+    base = name.to_s.dup.force_encoding(Encoding::UTF_8)
+    base = base.scrub("") unless base.valid_encoding?
+    base = base.tr("\\", "/").split("/").last.to_s.gsub(/[\x00-\x1F\x7F]/, "").strip.sub(/\A\.+/, "")[0, 200].to_s.strip
+    base.empty? ? default : base
+  end
+
+  # RFC 5987 Content-Disposition header value ("inline" or "attachment").
+  def self.content_disposition(kind, filename)
+    clean = sanitize_filename(filename)
+    ascii = clean.gsub(/[^\x20-\x7E]/, "_").gsub(/["\\;]/, "_")
+    encoded = clean.b.gsub(/[^A-Za-z0-9\-._~]/) { |c| "%#{c.ord.to_s(16).upcase.rjust(2, "0")}" }.force_encoding(Encoding::UTF_8)
+    "#{kind}; filename=\"#{ascii}\"; filename*=UTF-8''#{encoded}"
+  end
+
+  # Streams a file in fixed chunks and returns its Base64 MD5 checksum.
+  # Optional block receives each chunk's byte count.
+  def self.checksum_md5(path, chunk_size: CHUNK)
+    digest = Digest::MD5.new
+    File.open(path, "rb") do |io|
+      while (chunk = io.read(chunk_size))
+        digest.update(chunk)
+        yield chunk.bytesize if block_given?
+      end
+    end
+    digest.base64digest
+  end
+
+  # Creates dir and any missing parents. Safe under concurrent workers.
+  def self.make_dir(dir)
+    return if File.directory?(dir)
+
+    make_dir(File.dirname(dir))
+    Dir.mkdir(dir)
+  rescue SystemCallError
+    raise unless File.directory?(dir)
+  end
+
+  # Deletes path if it exists and prunes empty parent directories inside root.
+  def self.remove_file(path, root: nil)
+    return if path.nil? || path.empty?
+
+    File.delete(path) if File.exist?(path)
+    return if root.nil? || root.empty?
+
+    dir = File.dirname(path)
+    while dir.start_with?("#{root}/")
+      Dir.rmdir(dir)
+      dir = File.dirname(dir)
+    end
+  rescue SystemCallError
+    nil
+  end
+
+  # Parses byte sizes like "1048576", "314kb", "25MB", "1.5 GB" (1024-based), or nil.
+  def self.parse_size(value)
+    found = value.to_s.strip.downcase.match(/\A(\d+(?:\.\d+)?) *([kmg]?b)?\z/)
+    return nil if found.nil?
+
+    bytes = (found[1].to_f * SIZE_UNITS.fetch(found[2].to_s, 1)).floor
+    bytes > 0 ? bytes : nil
+  end
+
+  # Formats bytes with 3 significant digits (1024-based): "25 MB", "1.5 KB", "900 Bytes".
+  def self.human_size(bytes)
+    return bytes == 1 ? "1 Byte" : "#{bytes} Bytes" if bytes < 1024
+
+    unit = 0
+    scale = 1024
+    while unit < HUMAN_UNITS.length - 1 && bytes >= scale * 1024
+      scale *= 1024
+      unit += 1
+    end
+    places = if bytes >= scale * 100 then 0
+             elsif bytes >= scale * 10 then 1
+             else 2
+             end
+    shift = 10**places
+    rounded = (bytes * shift * 2 + scale) / (scale * 2)
+    digits = places.zero? ? "" : (rounded % shift).to_s.rjust(places, "0").sub(/0+\z/, "")
+    "#{rounded / shift}#{digits.empty? ? "" : ".#{digits}"} #{HUMAN_UNITS[unit]}"
+  end
+
   # Short-lived links to objects of a store whose bytes the app serves (the filesystem
   # adapter): sign gives the query string, verify checks it and returns the key.
   #

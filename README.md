@@ -22,6 +22,18 @@ store.delete(meta.key)                        # true, or false when it was alrea
 `SpinStorage::Links.new(secret)` signs short-lived links to filesystem objects.
 `examples/documents.rb` shows the store in a Road app with Spinoff.
 
+## Helpers
+
+`SpinStorage` also ships zero-dependency upload and file helpers:
+
+- `SpinStorage.sniff(path)` — detects MIME type from magic bytes (`application/octet-stream` fallback).
+- `SpinStorage.sanitize_filename(name)` & `SpinStorage.content_disposition(kind, filename)` — safe filenames and RFC 5987 `Content-Disposition` headers.
+- `SpinStorage.checksum_md5(path)` — streaming Base64 MD5 checksum.
+- `SpinStorage.make_dir(dir)` & `SpinStorage.remove_file(path, root:)` — recursive `mkdir` and empty-directory pruning.
+- `SpinStorage.parse_size(text)` & `SpinStorage.human_size(bytes)` — 1024-based byte size parsing and formatting (`"25 MB"`, `"1.5 KB"`).
+
+Optional media and preview helpers (`require "spin_storage/media"`, `require "spin_storage/preview"`) add libvips image analysis/resizing (`SpinStorage::Media`, needs `ruby-vips`) and bounded `ffmpeg`/`pdftoppm` video and PDF still extraction (`SpinStorage::Preview`).
+
 ## S3
 
 Add `gem "aws-sigv4", "~> 1.12"`, then `require "spin_storage/s3"`:

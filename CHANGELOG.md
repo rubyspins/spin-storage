@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- File and upload helpers on `SpinStorage`: `sniff`, `sanitize_filename`, `content_disposition`,
+  `checksum_md5`, `make_dir`, `remove_file`, `parse_size` and `human_size`.
+- Optional `spin_storage/media` (libvips header analysis and dimension-capped thumbnailing,
+  requiring `ruby-vips`) and `spin_storage/preview` (bounded `ffmpeg`/`pdftoppm` video and PDF
+  still extraction).
 - RBS signatures for the public API in `sig/spin_storage.rbs`, shipped in the gem. CI
   validates them with `rbs`, and `bin/check`, `bin/verify` and `bin/s3-check` also build
   their checks and examples with them under Spinel's `--strict-rbs` and `-DSP_RBS_CHECK`,
