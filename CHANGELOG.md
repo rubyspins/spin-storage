@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-21)
 
 - File and upload helpers on `SpinStorage`: `sniff`, `sanitize_filename`, `content_disposition`,
   `checksum_md5`, `make_dir`, `remove_file`, `parse_size` and `human_size`.
