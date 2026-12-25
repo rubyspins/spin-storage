@@ -1,7 +1,7 @@
 # SpinStorage
 
 File storage behind one small interface, on local disk or an S3-compatible store. Runs on
-CRuby and compiles natively with [Spinel](https://github.com/rubyspins/spinel). No other
+CRuby and compiles natively with [Spinel](https://github.com/matz/spinel). No other
 Ruby Spins gem is needed.
 
 ```ruby
@@ -44,9 +44,8 @@ store = SpinStorage::S3.new(endpoint: "https://…", bucket: "files", region: "u
 store.link(key, expires_in: 300)   # presigned GET URL
 ```
 
-A native build compiles aws-sigv4 as shipped. It needs a Spinel with
-[rubyspins/spinel#16](https://github.com/rubyspins/spinel/pull/16), which adds the OpenSSL
-pieces SigV4a uses and compiles in the `VERSION` file the gem reads at load.
+A native build compiles aws-sigv4 as shipped. It needs
+[Spinel 2026.12.22.1](https://github.com/matz/spinel/releases/tag/2026.12.22.1) or later.
 
 ## Guarantees
 
@@ -92,7 +91,7 @@ in step with the code: a wrong signature is a wrong native program.
 
 ## Tested
 
-CRuby 3.3, 3.4 and 4.0. Native with Spinel `4179478788` on macOS 15 arm64 and Ubuntu 24.04.
+CRuby 3.3, 3.4 and 4.0. Native with Spinel 2026.12.22.1 on macOS 15 arm64 and Ubuntu 24.04.
 
 ```sh
 SPINEL_ROOT=… bin/verify               # checks, then the installed gem on both runtimes,

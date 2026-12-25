@@ -1,7 +1,7 @@
 # SpinStorage::S3: the same interface as SpinStorage::Filesystem, on an S3-compatible
 # object store (path-style URLs). Requests are signed with aws-sigv4's Signer. aws-sigv4
 # is not a dependency of spin-storage: add it to the Gemfile to use this adapter. It
-# compiles natively as shipped with Spinel from rubyspins/spinel#16 on.
+# compiles natively as shipped with Spinel 2026.12.22.1 or later.
 #
 #   store = SpinStorage::S3.new(endpoint: "http://127.0.0.1:9311", bucket: "files",
 #     region: "us-east-1", access_key_id: "...", secret_access_key: "...",

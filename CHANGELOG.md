@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-25)
+
+- Checked with [Spinel 2026.12.22.1](https://github.com/matz/spinel/releases/tag/2026.12.22.1), the official
+  release. The S3 adapter no longer needs our fork. The gem's behavior does not change.
+
 ## 0.3.0 (2026-12-21)
 
 - File and upload helpers on `SpinStorage`: `sniff`, `sanitize_filename`, `content_disposition`,
