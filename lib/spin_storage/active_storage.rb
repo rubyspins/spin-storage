@@ -226,12 +226,15 @@ module SpinStorage
     # Deletes the variant records of blobs and what is attached to them and to the blobs
     # themselves. Returns the ids of the blobs that were attached.
     def delete_made_from(db, blob_ids)
+      previews = db[:active_storage_attachments].where(record_type: BLOB_RECORD, record_id: blob_ids)
+      ids = previews.select_map(:blob_id).map(&:to_i)
+      previews.delete
+      return ids unless db.table_exists?("active_storage_variant_records") # apps from before Rails 6.1
+
       variants = db[:active_storage_variant_records].where(blob_id: blob_ids)
       images = db[:active_storage_attachments].where(record_type: VARIANT_RECORD, record_id: variants.select(:id))
-      previews = db[:active_storage_attachments].where(record_type: BLOB_RECORD, record_id: blob_ids)
-      ids = images.select_map(:blob_id).map(&:to_i) | previews.select_map(:blob_id).map(&:to_i)
+      ids |= images.select_map(:blob_id).map(&:to_i)
       images.delete
-      previews.delete
       variants.delete
       ids
     end

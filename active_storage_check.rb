@@ -130,6 +130,12 @@ bad = db[:active_storage_blobs].insert(key: "../../secret", filename: "x", conte
 odd = files.find_blob(db, bad)
 check "a key that isn't one", [odd.path, files.on_disk?(odd), odd.metadata, odd.content_type], ["", false, {}, ""]
 files.remove(["../../secret"])
+
+# An app from before Rails 6.1 has no table for variants.
+db.run("DROP TABLE active_storage_variant_records")
+files.attach(db, "Product", 4, "photo", files.insert_blob(db, files.stage(Upload.new("old", "old"))).id)
+files.remove(db.transaction { files.detach(db, "Product", [4]) })
+check "no table for variants", [files.find(db, "Product", 4, "photo"), on_disk.call], [nil, 0]
 db.close
 
 puts $failures == 0 ? "all checks pass" : "#{$failures} checks failed"
