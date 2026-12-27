@@ -34,6 +34,21 @@ store.delete(meta.key)                        # true, or false when it was alrea
 
 Optional media and preview helpers (`require "spin_storage/media"`, `require "spin_storage/preview"`) add libvips image analysis/resizing (`SpinStorage::Media`, needs `ruby-vips`) and bounded `ffmpeg`/`pdftoppm` video and PDF still extraction (`SpinStorage::Preview`).
 
+## Active Storage
+
+`require "spin_storage/active_storage"` opens a Rails app's Active Storage tables and `storage/` directory as they are, with [spin-off](https://github.com/rubyspins/spinoff) 0.14 or later:
+
+```ruby
+files = SpinStorage::ActiveStorage.new("storage", max_bytes: 20 * 1024 * 1024)
+
+staged = files.stage(upload)           # a Road upload, or anything with size, filename and save_as
+old = db.transaction { files.replace(db, "Product", 1, "photo", staged) }
+files.remove(old)                      # delete files only after the commit
+files.find(db, "Product", 1, "photo")  # id, filename, content_type, metadata, path…
+```
+
+The app opens the transactions. Deleting a blob also deletes its variants and previews. Local disk only; Rails' signed URLs aren't covered.
+
 ## S3
 
 Add `gem "aws-sigv4", "~> 1.12"`, then `require "spin_storage/s3"`:

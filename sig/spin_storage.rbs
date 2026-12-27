@@ -171,4 +171,65 @@ module SpinStorage
     def self.encode_name: (String name) -> String
     def self.decode_name: (String text) -> String
   end
+
+  # Rails' Active Storage tables and files (spin_storage/active_storage, needs spin-off).
+  # db is a Spinoff::Database. The app opens the transactions. Ids are Integers and keys
+  # Strings, untyped because Spinoff's rows and transactions return them so.
+  class ActiveStorage
+    class Staged
+      attr_reader key: String
+      attr_reader filename: String
+      attr_reader byte_size: Integer
+      attr_reader checksum: String
+      attr_reader content_type: String
+      attr_reader path: String
+    end
+
+    class Blob
+      attr_reader id: Integer
+      attr_reader key: String
+      attr_reader filename: String
+      attr_reader content_type: String
+      attr_reader byte_size: Integer
+      attr_reader checksum: String
+      # A Hash with String keys, parsed from JSON.
+      attr_reader metadata: untyped
+      attr_reader path: String
+    end
+
+    attr_reader root: String
+    attr_reader max_bytes: Integer
+
+    # Raises ArgumentError unless max_bytes is a positive Integer.
+    def initialize: (String root, max_bytes: Integer, ?service: String) -> void
+
+    # Raises InvalidKey.
+    def path_for: (String key) -> String
+    def on_disk?: (Blob? blob) -> bool
+
+    # Raises TooLarge past max_bytes.
+    def stage: (untyped upload) -> Staged
+    def stage_path: (String source, filename: String, content_type: String) -> Staged
+    def discard: (Staged? staged) -> nil
+    def remove: (untyped keys) -> nil
+
+    def find: (untyped db, String record_type, untyped record_id, String name) -> Blob?
+    def find_blob: (untyped db, untyped id) -> Blob?
+    def find_variant: (untyped db, untyped blob_id, String digest) -> Blob?
+    def with_variant: (untyped db, Array[untyped] blob_ids, String digest) -> Array[untyped]
+    def blob_from: (untyped row) -> Blob?
+    def self.parse_metadata: (String text) -> untyped
+
+    def insert_blob: (untyped db, Staged staged, ?untyped metadata) -> Blob
+    def attach: (untyped db, String record_type, untyped record_id, String name, untyped blob_id) -> untyped
+    def update_metadata: (untyped db, untyped blob_id, untyped metadata) -> untyped
+    def store_variant: (untyped db, untyped blob_id, String digest, Staged staged, ?untyped metadata) -> Blob
+
+    # These return the keys to pass to remove after the commit.
+    def replace: (untyped db, String record_type, untyped record_id, String name, Staged staged, ?untyped metadata) -> Array[untyped]
+    def detach: (untyped db, String record_type, Array[untyped] record_ids, ?name: String) -> Array[untyped]
+    def delete_blobs: (untyped db, Array[untyped] blob_ids) -> Array[untyped]
+
+    def checksum: (String path) -> String
+  end
 end
