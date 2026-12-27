@@ -9,6 +9,7 @@
 #
 #   SPINEL_ROOT=/path/to/spinel bin/check
 #
+# With SPINOFF_LIB (spin-off 0.14 or later) it also runs active_storage_check.rb the same way.
 # With ROAD_LIB (Road 0.5.2 or later) and SPINOFF_LIB (spin-off 0.8.3 or later) it also
 # runs the Road upload example (examples/documents_check.rb) on CRuby and as both builds.
 set -eu
@@ -49,6 +50,20 @@ for kind in native rbs; do
   echo "$kind: $(tail -n 1 "build/check-$kind.txt")"
   compare "parity ($kind)" build/check-ruby.txt "build/check-$kind.txt"
 done
+if [ -n "${SPINOFF_LIB:-}" ]; then
+  ruby -I lib -I "$SPINOFF_LIB" active_storage_check.rb build/active-storage-ruby > build/active-storage-ruby.txt 2>&1 || status=1
+  echo "active storage ruby: $(tail -n 1 build/active-storage-ruby.txt)"
+  for kind in native rbs; do
+    # shellcheck disable=SC2046
+    if [ "$kind" = native ]; then build "active-storage-$kind" active_storage_check.rb $(flags $kind) -I "$SPINOFF_LIB" || { status=1; continue; }
+    else build "active-storage-$kind" active_storage_check.rb $(flags $kind) "$RBS_CC" -I "$SPINOFF_LIB" || { status=1; continue; }; fi
+    "build/active-storage-$kind" "build/active-storage-$kind-data" > "build/active-storage-$kind.txt" 2>&1 || status=1
+    echo "active storage $kind: $(tail -n 1 "build/active-storage-$kind.txt")"
+    compare "active storage parity ($kind)" build/active-storage-ruby.txt "build/active-storage-$kind.txt"
+  done
+else
+  echo "active storage: skipped (set SPINOFF_LIB)"
+fi
 if [ -n "${ROAD_LIB:-}" ] && [ -n "${SPINOFF_LIB:-}" ]; then
   export DOCUMENTS_LINK_SECRET=check-only-secret-not-for-production DOCUMENTS_BUSY_MS=100
   ruby -I lib -I "$SPINOFF_LIB" -I "$ROAD_LIB" examples/documents_check.rb build/documents-ruby > build/documents-ruby.txt 2>&1 || status=1
