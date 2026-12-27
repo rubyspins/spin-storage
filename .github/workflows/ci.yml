@@ -27,8 +27,8 @@ jobs:
       matrix:
         ruby: ["3.3", "3.4", "4.0"]
     steps:
-      - uses: actions/checkout@v6
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: ${{ matrix.ruby }}
       - run: gem install --no-document rbs
@@ -47,7 +47,7 @@ jobs:
       SPINOFF_SRC: ${{ github.workspace }}/../spinoff
       ROAD_SRC: ${{ github.workspace }}/../spin-road
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev libssl-dev
       - name: Install rclone (serve s3 needs 1.65 or later; Ubuntu ships 1.60)
@@ -59,7 +59,7 @@ jobs:
           unzip -q rclone.zip && mkdir -p "$HOME/.local/bin" && mv "rclone-$CI_RCLONE-$target/rclone" "$HOME/.local/bin/"
           rm -rf rclone.zip "rclone-$CI_RCLONE-$target"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: "4.0"
       - run: gem install --no-document sqlite3 aws-eventstream && gem install --no-document aws-sigv4

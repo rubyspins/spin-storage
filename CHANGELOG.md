@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-27)
 
 - Optional `spin_storage/active_storage`: `SpinStorage::ActiveStorage` reads and writes Rails' Active Storage
   tables and disk files, with variants, in the app's own transactions. Needs spin-off 0.14 or later.
