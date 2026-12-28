@@ -18,6 +18,7 @@
 # CA. The contract runs with that CA trusted (SSL_CERT_FILE), then again with an unrelated
 # CA, where every call must fail with OpenSSL::SSL::SSLError on both runtimes.
 set -eu
+export RUBYOPT="--enable-frozen-string-literal ${RUBYOPT:-}" # as Spinel does
 cd "$(dirname "$0")/.."
 : "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
 export LANG="${LANG:-en_US.UTF-8}"

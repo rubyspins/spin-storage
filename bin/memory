@@ -4,6 +4,7 @@
 #
 #   SPINEL_ROOT=/path/to/spinel bin/memory
 set -eu
+export RUBYOPT="--enable-frozen-string-literal ${RUBYOPT:-}" # as Spinel does
 cd "$(dirname "$0")/.."
 : "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
 mkdir -p build/memory

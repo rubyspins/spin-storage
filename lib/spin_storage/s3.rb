@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # SpinStorage::S3: the same interface as SpinStorage::Filesystem, on an S3-compatible
 # object store (path-style URLs). Requests are signed with aws-sigv4's Signer. aws-sigv4
 # is not a dependency of spin-storage: add it to the Gemfile to use this adapter. It
