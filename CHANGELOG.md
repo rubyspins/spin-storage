@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-28)
+
+- The code is formatted with [spin-lint](https://github.com/rubyspins/spin-lint). The gem's behavior does not change.
+
 ## 0.4.0 (2026-12-27)
 
 - Optional `spin_storage/active_storage`: `SpinStorage::ActiveStorage` reads and writes Rails' Active Storage
