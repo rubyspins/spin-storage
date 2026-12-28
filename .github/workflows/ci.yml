@@ -36,8 +36,8 @@ jobs:
           ruby-version: ${{ matrix.ruby }}
       - run: gem install --no-document rbs
       - run: rbs -I sig validate
-      - run: mkdir -p build && ruby -I lib check.rb build/check
-      - run: mkdir -p build/plain && ruby -I lib examples/plain.rb build/plain
+      - run: mkdir -p build && ruby --enable-frozen-string-literal -I lib check.rb build/check
+      - run: mkdir -p build/plain && ruby --enable-frozen-string-literal -I lib examples/plain.rb build/plain
 
   native:
     strategy:

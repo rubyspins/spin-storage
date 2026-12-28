@@ -53,32 +53,6 @@ Metrics/PerceivedComplexity:
   Exclude:
     - 'lib/spin_storage.rb'
 
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: EnforcedStyle.
-# SupportedStyles: always, always_true, never
-Style/FrozenStringLiteralComment:
-  Exclude:
-    - 'active_storage_check.rb'
-    - 'bin/verify'
-    - 'check.rb'
-    - 'contract.rb'
-    - 'examples/documents.rb'
-    - 'examples/documents_check.rb'
-    - 'examples/documents_server.rb'
-    - 'examples/plain.rb'
-    - 'examples/s3_offline.rb'
-    - 'fault_server.rb'
-    - 'lib/spin_storage.rb'
-    - 'lib/spin_storage/active_storage.rb'
-    - 'lib/spin_storage/media.rb'
-    - 'lib/spin_storage/preview.rb'
-    - 'lib/spin_storage/s3.rb'
-    - 'lib/spin_storage/version.rb'
-    - 'memory.rb'
-    - 's3_check.rb'
-    - 'spin-storage.gemspec'
-    - 'spin_storage/active_storage.rb'
-
 # Configuration parameters: AllowedVariables.
 Style/GlobalVars:
   Exclude:

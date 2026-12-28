@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # Opt-in image analysis and resizing over libvips (gem "ruby-vips").
 # Blocks untrusted loaders and caps dimensions before decoding pixels.
 require_relative "../spin_storage"
