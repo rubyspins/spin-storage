@@ -26,6 +26,7 @@ end
 def env_dir(name, required: true)
   value = ENV.fetch(name, "")
   return nil if value.empty? && !required
+
   die "set #{name}" if value.empty?
   dir = File.expand_path(value)
   die "#{name} is not a directory: #{dir}" unless File.directory?(dir)
@@ -33,8 +34,9 @@ def env_dir(name, required: true)
 end
 
 def run(cmd, chdir:, env: {}, label: cmd.join(" "))
-  out, err, status = Open3.capture3(env, *cmd, chdir: chdir)
+  out, err, status = Open3.capture3(env, *cmd, chdir:)
   return [out, err] if status.success?
+
   warn "FAIL [#{label}] (exit #{status.exitstatus})"
   warn out unless out.empty?
   warn err unless err.empty?
@@ -43,6 +45,7 @@ end
 
 def same(label, cruby, native)
   return puts("PASS #{label}: identical (#{cruby.lines.size} lines)") if cruby == native
+
   die "#{label} differs\n--- CRuby\n#{cruby}\n--- native\n#{native}"
 end
 
@@ -74,13 +77,13 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
   file = File.join(tmp, "spin-storage.gem")
   run(["gem", "build", "spin-storage.gemspec", "-o", file], chdir: ROOT)
   home = File.join(tmp, "gems")
-  iso = {"GEM_HOME" => home, "GEM_PATH" => [home, Gem.default_dir].join(File::PATH_SEPARATOR),
-         "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil}
+  iso = { "GEM_HOME" => home, "GEM_PATH" => [home, Gem.default_dir].join(File::PATH_SEPARATOR),
+         "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil }
   run(["gem", "install", "--local", "--no-document", file], chdir: tmp, env: iso)
   app = File.join(tmp, "app")
   FileUtils.mkdir_p(app)
   path, = run([RbConfig.ruby, "-e", 'print Gem::Specification.find_by_name("spin-storage").full_gem_path'],
-              chdir: app, env: iso)
+    chdir: app, env: iso)
   die "#{path} is not under the empty GEM_HOME" unless path.start_with?(home + "/")
   version, = run([RbConfig.ruby, "-e", 'require "spin_storage"; print SpinStorage::VERSION'], chdir: app, env: iso)
   die "installed #{version}, expected #{File.basename(path)}" unless path.end_with?("spin-storage-#{version}")
@@ -93,13 +96,13 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
     FileUtils.mkdir_p(dir)
     File.write(File.join(dir, "Gemfile"), "source \"https://rubygems.org\"\n#{gemfile}")
     env = iso.merge("BUNDLE_GEMFILE" => File.join(dir, "Gemfile"), "BUNDLE_PATH__SYSTEM" => "true")
-    run(["bundle", "install", "--local", "--quiet"], chdir: dir, env: env)
-    ->(code, label) { run(["bundle", "exec", "ruby", "-w", "-e", "require 'bundler/setup'; #{code}"], chdir: dir, env: env, label: label) }
+    run(["bundle", "install", "--local", "--quiet"], chdir: dir, env:)
+    ->(code, label) { run(["bundle", "exec", "ruby", "-w", "-e", "require 'bundler/setup'; #{code}"], chdir: dir, env:, label:) }
   end
   plain = bundle.call("plain", "gem \"spin-storage\", \"= #{version}\"\n")
   [
     'Bundler.require; SpinStorage::Filesystem; require "spin_storage"; require "spin-storage"',
-    'require "spin_storage"; require "spin-storage"; Bundler.require',
+    'require "spin_storage"; require "spin-storage"; Bundler.require'
   ].each do |code|
     _, err = plain.call("#{code}; n = $LOADED_FEATURES.grep(%r{/spin_storage\\.rb\\z}).size; " \
                         "abort(\"loaded \#{n} times\") unless n == 1", code)
@@ -111,7 +114,7 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
   puts "PASS without aws-sigv4, require \"spin_storage/s3\" names the missing gem"
   s3 = bundle.call("s3", "gem \"spin-storage\", \"= #{version}\"\ngem \"aws-sigv4\", \"#{SIGV4}\"\n")
   s3.call('require "spin_storage/s3"; SpinStorage::S3',
-          "S3 with aws-sigv4")
+    "S3 with aws-sigv4")
   puts "PASS with aws-sigv4 #{SIGV4}, the S3 adapter loads"
 
   # 4. The signatures ship in the gem, as the source has them.
@@ -119,7 +122,7 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
   shipped = Dir.glob("**/*.rbs", base: sig).sort
   die "the installed gem has no sig/*.rbs" if shipped.empty?
   die "the gem's sig/ differs from the source's" unless shipped == Dir.glob("**/*.rbs", base: File.join(ROOT, "sig")).sort &&
-    shipped.all? { |f| File.read(File.join(sig, f)) == File.read(File.join(ROOT, "sig", f)) }
+                                                        shipped.all? { |f| File.read(File.join(sig, f)) == File.read(File.join(ROOT, "sig", f)) }
   puts "PASS the gem ships its signatures (#{shipped.join(", ")})"
 
   # 5. The examples from the installed gem, CRuby against native, built without signatures
@@ -127,7 +130,7 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
   lib = File.join(path, "lib")
   examples = {
     "plain" => [[], "filesystem example, no other Ruby Spins gem"],
-    "s3_offline" => [[sigv4_lib, events_lib], "S3 adapter with aws-sigv4 as shipped"],
+    "s3_offline" => [[sigv4_lib, events_lib], "S3 adapter with aws-sigv4 as shipped"]
   }
   examples.each do |name, (extra, label)|
     FileUtils.cp(File.join(ROOT, "examples", "#{name}.rb"), app)
@@ -138,7 +141,7 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
     native_out, = run(["./#{name}", "#{name}-native"], chdir: app, env: iso)
     same(label, ruby_out, native_out)
     run([spinel, "--strict-require", "--no-inline-rbs", "--rbs", sig, "--strict-rbs", *includes, "#{name}.rb", "-o", "#{name}-rbs"],
-        chdir: app, env: iso)
+      chdir: app, env: iso)
     rbs_out, = run(["./#{name}-rbs", "#{name}-rbs-data"], chdir: app, env: iso)
     same("#{label}, with the gem's signatures", ruby_out, rbs_out)
   end

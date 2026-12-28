@@ -28,17 +28,17 @@ module SpinStorage
 
     ARG = Spinoff::ARG
     LIST = Spinoff::LIST
-    COLUMNS = {active_storage_blobs: %i[id key filename content_type byte_size checksum metadata]}.freeze
+    COLUMNS = { active_storage_blobs: %i[id key filename content_type byte_size checksum metadata] }.freeze
     # The two joins an app needs to read blobs together with its own tables.
     ATTACHED = Spinoff.from(:active_storage_attachments).join(:active_storage_blobs, id: :blob_id)
     VARIANTS = Spinoff.from(:active_storage_variant_records)
       .join(:active_storage_attachments, record_id: :id, record_type: Spinoff.lit("'ActiveStorage::VariantRecord'"), name: Spinoff.lit("'image'"))
-      .where(active_storage_variant_records: {variation_digest: ARG})
-    NEWEST = ATTACHED.where(active_storage_attachments: {record_type: ARG, record_id: ARG, name: ARG})
+      .where(active_storage_variant_records: { variation_digest: ARG })
+    NEWEST = ATTACHED.where(active_storage_attachments: { record_type: ARG, record_id: ARG, name: ARG })
       .reverse_order(active_storage_attachments: :id).select(COLUMNS).query
     BY_ID = Spinoff.from(:active_storage_blobs).where(id: ARG).query
-    VARIANT = VARIANTS.join(:active_storage_blobs, id: :blob_id).where(active_storage_variant_records: {blob_id: ARG}).select(COLUMNS).query
-    HAVE_VARIANT = VARIANTS.where(active_storage_variant_records: {blob_id: LIST}).select(active_storage_variant_records: :blob_id).query
+    VARIANT = VARIANTS.join(:active_storage_blobs, id: :blob_id).where(active_storage_variant_records: { blob_id: ARG }).select(COLUMNS).query
+    HAVE_VARIANT = VARIANTS.where(active_storage_variant_records: { blob_id: LIST }).select(active_storage_variant_records: :blob_id).query
 
     attr_reader :root, :max_bytes
 
@@ -86,13 +86,13 @@ module SpinStorage
     end
 
     def discard(staged)
-      SpinStorage.remove_file(staged.path, root: root) unless staged.nil?
+      SpinStorage.remove_file(staged.path, root:) unless staged.nil?
       nil
     end
 
     # Deletes the files of keys whose rows are gone.
     def remove(keys)
-      keys.each { |key| SpinStorage.remove_file(path_for(key), root: root) if key.match?(KEY) }
+      keys.each { |key| SpinStorage.remove_file(path_for(key), root:) if key.match?(KEY) }
       nil
     end
 
@@ -104,9 +104,7 @@ module SpinStorage
     def find_variant(db, blob_id, digest) = blob_from(VARIANT.first(db, digest, blob_id))
 
     # Those of blob_ids that have this variant.
-    def with_variant(db, blob_ids, digest)
-      blob_ids.empty? ? [] : HAVE_VARIANT.select_map(db, digest, blob_ids).map(&:to_i)
-    end
+    def with_variant(db, blob_ids, digest) = blob_ids.empty? ? [] : HAVE_VARIANT.select_map(db, digest, blob_ids).map(&:to_i)
 
     # A Blob from a row with COLUMNS, or nil.
     def blob_from(row)
@@ -133,16 +131,14 @@ module SpinStorage
     end
 
     def attach(db, record_type, record_id, name, blob_id)
-      db[:active_storage_attachments].insert(name: name, record_type: record_type, record_id: record_id, blob_id: blob_id, created_at: now)
+      db[:active_storage_attachments].insert(name:, record_type:, record_id:, blob_id:, created_at: now)
     end
 
-    def update_metadata(db, blob_id, metadata)
-      db[:active_storage_blobs].where(id: blob_id).update(metadata: JSON.generate(metadata))
-    end
+    def update_metadata(db, blob_id, metadata) = db[:active_storage_blobs].where(id: blob_id).update(metadata: JSON.generate(metadata))
 
     # Attaches a staged file in place of what the record had under name. Returns keys to remove.
     def replace(db, record_type, record_id, name, staged, metadata = {})
-      gone = detach(db, record_type, [record_id], name: name)
+      gone = detach(db, record_type, [record_id], name:)
       attach(db, record_type, record_id, name, insert_blob(db, staged, metadata).id)
       gone
     end
@@ -151,8 +147,8 @@ module SpinStorage
     def detach(db, record_type, record_ids, name: "")
       return [] if record_ids.empty?
 
-      attached = db[:active_storage_attachments].where(record_type: record_type, record_id: record_ids)
-      attached = attached.where(name: name) unless name.empty?
+      attached = db[:active_storage_attachments].where(record_type:, record_id: record_ids)
+      attached = attached.where(name:) unless name.empty?
       ids = attached.distinct.select_map(:blob_id).map(&:to_i)
       attached.delete
       delete_blobs(db, ids)
@@ -165,9 +161,9 @@ module SpinStorage
       return found unless found.nil?
 
       variants = db[:active_storage_variant_records]
-      variants.where(blob_id: blob_id, variation_digest: digest).delete # one without its image
+      variants.where(blob_id:, variation_digest: digest).delete # one without its image
       blob = insert_blob(db, staged, metadata)
-      attach(db, VARIANT_RECORD, variants.insert(blob_id: blob_id, variation_digest: digest), "image", blob.id)
+      attach(db, VARIANT_RECORD, variants.insert(blob_id:, variation_digest: digest), "image", blob.id)
       blob
     end
 
@@ -203,7 +199,7 @@ module SpinStorage
       type = content_type.empty? ? SpinStorage.sniff(dest) : content_type
       Staged.new(key, SpinStorage.sanitize_filename(filename), File.size(dest), checksum(dest), type, dest)
     rescue StandardError
-      SpinStorage.remove_file(dest, root: root) unless dest.nil?
+      SpinStorage.remove_file(dest, root:) unless dest.nil?
       raise
     end
 

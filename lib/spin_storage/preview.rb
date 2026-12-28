@@ -10,7 +10,7 @@ module SpinStorage
     MAX_STILL_BYTES = 16 * 1024 * 1024
     # macOS refuses an address-space limit below its default (EINVAL).
     MAX_MEMORY = 1 << (RUBY_PLATFORM.include?("darwin") ? 62 : 30)
-    DEMUXERS = {"video/mp4" => "mov", "video/quicktime" => "mov", "video/webm" => "matroska"}.freeze
+    DEMUXERS = { "video/mp4" => "mov", "video/quicktime" => "mov", "video/webm" => "matroska" }.freeze
 
     class Failed < SpinStorage::Error; end
     Still = Struct.new(:path, :width, :height)
@@ -42,7 +42,7 @@ module SpinStorage
       image = Vips::Image.new_from_file("#{frame}[fail-on=error]")
       raise Failed, "still of #{image.width}x#{image.height}" unless Media.dimensions_allowed?(image.width, image.height)
 
-      thumb = image.thumbnail_image(width, height: height, size: :down)
+      thumb = image.thumbnail_image(width, height:, size: :down)
       thumb.write_to_file(target)
       Still.new(target, thumb.width, thumb.height)
     end

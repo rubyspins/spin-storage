@@ -55,9 +55,10 @@ module Documents
   def self.db
     current = @db
     return current if current
+
     Dir.mkdir(dir) unless Dir.exist?(dir)
     opened = Spinoff.sqlite(File.join(dir, "documents.sqlite3"), journal_mode: "wal",
-                            busy_timeout: ENV.fetch("DOCUMENTS_BUSY_MS", "2000").to_i)
+      busy_timeout: ENV.fetch("DOCUMENTS_BUSY_MS", "2000").to_i)
     opened.run(SCHEMA)
     @db = opened
   end
@@ -65,6 +66,7 @@ module Documents
   def self.store
     current = @store
     return current if current
+
     Dir.mkdir(dir) unless Dir.exist?(dir)
     @store = SpinStorage::Filesystem.new(File.join(dir, "files"), max_bytes: 8 * 1024 * 1024)
   end
@@ -122,6 +124,7 @@ class HeldBytes
 
   def read(n)
     return nil if @at >= @bytes.bytesize
+
     chunk = @bytes.byteslice(@at, n)
     @at += chunk.bytesize
     chunk
@@ -131,9 +134,9 @@ end
 class DocumentsApp < Road
   post "/documents" do
     owner = header("x-user").to_s
-    halt 401, {error: "who_are_you"} if owner.empty?
+    halt 401, { error: "who_are_you" } if owner.empty?
     sent = upload("file")
-    halt 422, {error: "invalid", fields: {file: "is required"}} if sent.nil?
+    halt 422, { error: "invalid", fields: { file: "is required" } } if sent.nil?
     type = sent.content_type.to_s.empty? ? "application/octet-stream" : sent.content_type.to_s
     name = Documents.base_name(sent.filename)
     store = Documents.store
@@ -145,37 +148,37 @@ class DocumentsApp < Road
                store.put(HeldBytes.new(sent.data), content_type: type, filename: name)
              end
     rescue SpinStorage::TooLarge
-      halt 413, {error: "too_large"}
+      halt 413, { error: "too_large" }
     rescue ArgumentError => e
-      halt 422, {error: "invalid", fields: {file: e.message}}
+      halt 422, { error: "invalid", fields: { file: e.message } }
     end
     begin
       Documents.db.write("INSERT INTO documents (owner, storage_key, filename, size) VALUES (?, ?, ?, ?)",
-                         [owner, meta.key, meta.filename, meta.size])
+        [owner, meta.key, meta.filename, meta.size])
     rescue Spinoff::DatabaseBusy
       store.delete(meta.key)
       set_header "retry-after", "1"
-      halt 503, {error: "busy", retry: "send the whole upload again"}
+      halt 503, { error: "busy", retry: "send the whole upload again" }
     rescue Spinoff::SQLiteError => e
       store.delete(meta.key)
-      halt 422, {error: "quota_exceeded"} if e.message.include?("quota exceeded")
+      halt 422, { error: "quota_exceeded" } if e.message.include?("quota exceeded")
       raise e
     end
     status 201
-    {id: Documents.db.last_insert_id, filename: meta.filename, size: meta.size, sha256: meta.sha256}
+    { id: Documents.db.last_insert_id, filename: meta.filename, size: meta.size, sha256: meta.sha256 }
   end
 
   get "/documents/:id(int)" do |id|
     row = Documents.find(header("x-user").to_s, id)
-    halt 404, {error: "not_found"} if row.nil?
+    halt 404, { error: "not_found" } if row.nil?
     key = row["storage_key"].to_s
     link = "/files/#{key}?#{Documents.links.sign(key, expires_in: Documents::LINK_SECONDS, now: Documents.now)}"
-    {id: row["id"], filename: row["filename"], size: row["size"], link: link}
+    { id: row["id"], filename: row["filename"], size: row["size"], link: }
   end
 
   delete "/documents/:id(int)" do |id|
     row = Documents.find(header("x-user").to_s, id)
-    halt 404, {error: "not_found"} if row.nil?
+    halt 404, { error: "not_found" } if row.nil?
     Documents.db.write("DELETE FROM documents WHERE id = ?", [id])
     Documents.store.delete(row["storage_key"].to_s) # after the commit; a crash here leaves an orphan
     status 204
@@ -183,22 +186,20 @@ class DocumentsApp < Road
   end
 
   get "/files/:key" do |key|
-    begin
-      Documents.links.verify(key, query["expires"], query["signature"], now: Documents.now)
-      meta = Documents.store.metadata(key)
-      set_header "content-disposition", Documents.disposition(meta.filename)
-      set_header "cache-control", "private, max-age=#{Documents::LINK_SECONDS}"
-      res.send_path(meta.content_type, Documents.store.path(key))
-      nil
-    rescue SpinStorage::LinkExpired
-      halt 410, {error: "link_expired"}
-    rescue SpinStorage::BadSignature
-      halt 403, {error: "bad_link"}
-    rescue SpinStorage::InvalidKey, SpinStorage::NotFound
-      halt 404, {error: "not_found"}
-    end
+    Documents.links.verify(key, query["expires"], query["signature"], now: Documents.now)
+    meta = Documents.store.metadata(key)
+    set_header "content-disposition", Documents.disposition(meta.filename)
+    set_header "cache-control", "private, max-age=#{Documents::LINK_SECONDS}"
+    res.send_path(meta.content_type, Documents.store.path(key))
+    nil
+  rescue SpinStorage::LinkExpired
+    halt 410, { error: "link_expired" }
+  rescue SpinStorage::BadSignature
+    halt 403, { error: "bad_link" }
+  rescue SpinStorage::InvalidKey, SpinStorage::NotFound
+    halt 404, { error: "not_found" }
   end
 
-  not_found { {error: "not_found"} }
-  error { |_e| {error: "internal"} }
+  not_found { { error: "not_found" } }
+  error { |_e| { error: "internal" } }
 end

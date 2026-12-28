@@ -60,6 +60,7 @@ module SpinStorage
 
   def self.check_key(key)
     raise InvalidKey, "not a storage key" unless key.is_a?(String) && KEY.match?(key)
+
     key
   end
 
@@ -69,6 +70,7 @@ module SpinStorage
     unless type.is_a?(String) && type.bytesize.between?(3, 255) && type.include?("/") && type.match?(/\A[\x21-\x7e][\x20-\x7e]*\z/)
       raise ArgumentError, "content_type must be a MIME type such as image/png"
     end
+
     type
   end
 
@@ -76,9 +78,11 @@ module SpinStorage
   # no control characters, at most 255 bytes.
   def self.check_filename(name)
     return "" if name.nil?
+
     ok = name.is_a?(String) && name.bytesize <= 255 && name.dup.force_encoding("UTF-8").valid_encoding? &&
          !name.match?(/[\x00-\x1f\x7f]/)
     raise ArgumentError, "filename must be UTF-8 text without control characters, up to 255 bytes" unless ok
+
     name.dup.force_encoding("UTF-8")
   end
 
@@ -91,7 +95,7 @@ module SpinStorage
     /\A\x1A\x45\xDF\xA3.*webm/mn => "video/webm", /\AOggS/n => "audio/ogg",
     /\ARIFF.{4}WAVE/mn => "audio/wav", /\AfLaC/n => "audio/flac", /\A(?:ID3|\xFF[\xE0-\xFF])/n => "audio/mpeg"
   }.freeze
-  SIZE_UNITS = {"" => 1, "b" => 1, "kb" => 1024, "mb" => 1024 * 1024, "gb" => 1024 * 1024 * 1024}.freeze
+  SIZE_UNITS = { "" => 1, "b" => 1, "kb" => 1024, "mb" => 1024 * 1024, "gb" => 1024 * 1024 * 1024 }.freeze
   HUMAN_UNITS = %w[KB MB GB TB].freeze
 
   # Content type from a file's first bytes, never from a client header or extension.
@@ -183,7 +187,7 @@ module SpinStorage
     rounded = (bytes * shift * 2 + scale) / (scale * 2)
     digits = places.zero? ? "" : (rounded % shift).to_s.rjust(places, "0")
     digits = digits.chop while digits.end_with?("0")
-    "#{rounded / shift}#{digits.empty? ? "" : ".#{digits}"} #{HUMAN_UNITS[unit]}"
+    "#{rounded / shift}#{".#{digits}" unless digits.empty?} #{HUMAN_UNITS[unit]}"
   end
 
   # Short-lived links to objects of a store whose bytes the app serves (the filesystem
@@ -200,6 +204,7 @@ module SpinStorage
 
     def initialize(secret)
       raise ArgumentError, "a link secret needs 32 bytes or more" unless secret.is_a?(String) && secret.bytesize >= 32
+
       @secret = secret
     end
 
@@ -208,6 +213,7 @@ module SpinStorage
       unless expires_in.is_a?(Integer) && expires_in > 0 && expires_in <= MAX_SECONDS
         raise ArgumentError, "expires_in must be 1..#{MAX_SECONDS} seconds"
       end
+
       expires = now.to_i + expires_in
       "expires=#{expires}&signature=#{signature(key, expires)}"
     end
@@ -220,6 +226,7 @@ module SpinStorage
       raise BadSignature, "malformed link" unless text.match?(/\A[0-9]{1,12}\z/) && given.match?(/\A[0-9a-f]{64}\z/)
       raise BadSignature, "signature does not match" unless OpenSSL.fixed_length_secure_compare(signature(key, text.to_i), given)
       raise LinkExpired, "link expired" if now.to_i >= text.to_i
+
       key
     end
 
@@ -233,6 +240,7 @@ module SpinStorage
 
     def initialize(root, max_bytes:)
       raise ArgumentError, "max_bytes must be a positive Integer" unless max_bytes.is_a?(Integer) && max_bytes > 0
+
       @root = root
       @max_bytes = max_bytes
       make_dir(@root)
@@ -255,6 +263,7 @@ module SpinStorage
           while (chunk = io.read(CHUNK))
             size += chunk.bytesize
             raise TooLarge, "over #{@max_bytes} bytes" if size > @max_bytes
+
             sha.update(chunk)
             out.write(chunk)
           end
@@ -284,6 +293,7 @@ module SpinStorage
     def get(key)
       path = data_path(SpinStorage.check_key(key))
       raise NotFound, "no object #{key}" unless File.exist?(path)
+
       total = 0
       File.open(path, "rb") do |file|
         while (chunk = file.read(CHUNK))
@@ -297,6 +307,7 @@ module SpinStorage
     def metadata(key)
       path = meta_path(SpinStorage.check_key(key))
       raise NotFound, "no object #{key}" unless File.exist?(path) && File.exist?(data_path(key))
+
       decode(key, File.binread(path))
     end
 
@@ -307,6 +318,7 @@ module SpinStorage
     def path(key)
       file = data_path(SpinStorage.check_key(key))
       raise NotFound, "no object #{key}" unless File.exist?(file)
+
       file
     end
 
@@ -324,6 +336,7 @@ module SpinStorage
     def each_key
       Dir.children(@root).each do |top|
         next unless top.match?(/\A[0-9a-f]{2}\z/)
+
         Dir.children(File.join(@root, top)).each do |second|
           Dir.children(File.join(@root, top, second)).each { |name| yield name if KEY.match?(name) }
         end
@@ -339,6 +352,7 @@ module SpinStorage
       Dir.children(tmp).each do |name|
         path = File.join(tmp, name)
         next unless name.end_with?(".part", ".part.meta") && now - File.mtime(path) > age_s
+
         File.delete(path)
         removed += 1
       end
@@ -362,6 +376,7 @@ module SpinStorage
     def decode(key, text)
       lines = text.force_encoding("UTF-8").split("\n", -1)
       raise Error, "unreadable metadata for #{key}" unless lines[0] == "spin-storage 1" && lines.length >= 6
+
       Metadata.new(key, lines[1].to_i, lines[2], lines[3], lines[4])
     end
   end

@@ -11,7 +11,7 @@ $failures = 0
 def check(label, actual, expected)
   ok = actual == expected
   $failures += 1 unless ok
-  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual}#{ok ? "" : " (expected #{expected})"}"
+  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual}#{" (expected #{expected})" unless ok}"
 end
 
 BOUNDARY = "----SpinStorageBoundary4c1f"
@@ -23,9 +23,9 @@ end
 
 def post_file(client, user, filename, type, bytes)
   body = multipart(filename, type, bytes)
-  headers = {"Content-Type" => "multipart/form-data; boundary=#{BOUNDARY}", "Content-Length" => body.bytesize.to_s}
+  headers = { "Content-Type" => "multipart/form-data; boundary=#{BOUNDARY}", "Content-Length" => body.bytesize.to_s }
   headers["x-user"] = user unless user.empty?
-  client.request("POST", "/documents", headers: headers, body: body)
+  client.request("POST", "/documents", headers:, body:)
 end
 
 def objects
@@ -73,30 +73,30 @@ other = Spinoff.sqlite(File.join(dir, "documents.sqlite3"), journal_mode: "wal",
 busy = nil
 other.transaction(immediate: true) { busy = post_file(client, "bob", "notes.txt", "text/plain; charset=utf-8", "Ура") }
 check "locked database", "#{busy.status} #{busy.header("retry-after")} #{busy.body.dup.force_encoding("UTF-8")}",
-      '503 1 {"error":"busy","retry":"send the whole upload again"}'
+  '503 1 {"error":"busy","retry":"send the whole upload again"}'
 check "busy upload removed", objects, 2
 retried = post_file(client, "bob", "notes.txt", "text/plain; charset=utf-8", "Ура")
 check "retry after the lock", "#{retried.status} #{field(retried.body, "id")}", "201 3"
 other.close
 
-shown = client.get("/documents/1", headers: {"x-user" => "ada"})
+shown = client.get("/documents/1", headers: { "x-user" => "ada" })
 link = field(shown.body, "link")
 check "document", "#{shown.status} #{field(shown.body, "filename")} #{link.start_with?("/files/")}", "200 猫の写真.png true"
-check "not the owner", client.get("/documents/1", headers: {"x-user" => "bob"}).status, 404
+check "not the owner", client.get("/documents/1", headers: { "x-user" => "bob" }).status, 404
 check "link streams the bytes", streamed(client, link) == photo, true
 check "file response type", DocumentsApp.handler.file_to_send.to_s.end_with?(link.split("?")[0].split("/").last), true
 Documents.now = now + 300
 check "expired link", client.get(link).body.dup.force_encoding("UTF-8"), '{"error":"link_expired"}'
 Documents.now = now
-key2 = field(client.get("/documents/2", headers: {"x-user" => "ada"}).body, "link").split("?")[0]
+key2 = field(client.get("/documents/2", headers: { "x-user" => "ada" }).body, "link").split("?")[0]
 check "signature names one key", client.get("#{key2}?#{link.split("?")[1]}").status, 403
 check "tampered signature", client.get(link[0..-2] + (link[-1] == "0" ? "1" : "0")).status, 403
 check "not a key", client.get("/files/..%2f..%2fetc%2fpasswd?expires=1&signature=#{"0" * 64}").status, 404
 check "disposition", Documents.disposition("猫 a.png"), "attachment; filename*=UTF-8''%E7%8C%AB%20a.png"
 
-check "delete by another user", client.request("DELETE", "/documents/2", headers: {"x-user" => "bob"}).status, 404
-check "delete", client.request("DELETE", "/documents/2", headers: {"x-user" => "ada"}).status, 204
-check "deleted object gone", [objects, client.get("/documents/2", headers: {"x-user" => "ada"}).status], [2, 404]
+check "delete by another user", client.request("DELETE", "/documents/2", headers: { "x-user" => "bob" }).status, 404
+check "delete", client.request("DELETE", "/documents/2", headers: { "x-user" => "ada" }).status, 204
+check "deleted object gone", [objects, client.get("/documents/2", headers: { "x-user" => "ada" }).status], [2, 404]
 check "quota freed", post_file(client, "ada", "again.bin", "application/octet-stream", blob).status, 201
 
 orphan = Documents.store.put(HeldBytes.new("crashed before its row"), content_type: "text/plain").key
