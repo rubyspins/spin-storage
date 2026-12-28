@@ -1,0 +1,18 @@
+# What reek found when spin-lint was added. Written by spin-lint --todo: fix and remove, don't add.
+detectors:
+  LongParameterList:
+    exclude:
+    - SpinStorage::ActiveStorage#replace
+    - SpinStorage::Preview#extract
+    - SpinStorage::S3#initialize
+  NestedIterators:
+    exclude:
+    - PresignedLinks#fetch
+    - SpinStorage::Filesystem#each_key
+  UncommunicativeModuleName:
+    exclude:
+    - CorruptingS3
+    - SpinStorage::S3
+  UncommunicativeParameterName:
+    exclude:
+    - SpinStorage::Metadata#initialize
