@@ -6,10 +6,14 @@
 require_relative "lib/spin_storage"
 
 class Zeros
-  def initialize(total) = (@left = total; @chunk = ("\0" * SpinStorage::CHUNK).b)
+  def initialize(total)
+    (@left = total
+     @chunk = ("\0" * SpinStorage::CHUNK).b)
+  end
 
   def read(n)
     return nil if @left <= 0
+
     size = [n, @left, @chunk.bytesize].min
     @left -= size
     size == @chunk.bytesize ? @chunk : @chunk.byteslice(0, size)
@@ -27,5 +31,7 @@ puts "#{mib} MiB: put #{meta.size}, read #{read}, checksums #{sha.hexdigest == m
 store.delete(meta.key)
 # Linux reports this process's peak RSS itself (bin/memory uses /usr/bin/time elsewhere).
 if File.exist?("/proc/self/status")
-  File.read("/proc/self/status").each_line { |line| puts "peak RSS #{(line.split[1].to_i / 1024.0).round(1)} MiB (VmHWM)" if line.start_with?("VmHWM:") }
+  File.read("/proc/self/status").each_line do |line|
+    puts "peak RSS #{(line.split[1].to_i / 1024.0).round(1)} MiB (VmHWM)" if line.start_with?("VmHWM:")
+  end
 end

@@ -20,6 +20,9 @@ env:
   # Not RCLONE_*: rclone reads those variables as flags.
   CI_RCLONE: v1.76.0
 jobs:
+  lint:
+    uses: rubyspins/.github/.github/workflows/lint.yml@main
+
   test:
     runs-on: ubuntu-24.04
     strategy:

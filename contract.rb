@@ -7,7 +7,7 @@ $failures = 0
 def check(label, actual, expected)
   ok = actual == expected
   $failures += 1 unless ok
-  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual}#{ok ? "" : " (expected #{expected})"}"
+  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual}#{" (expected #{expected})" unless ok}"
 end
 
 def raised
@@ -19,10 +19,14 @@ end
 
 # An IO over a String, read in the caller's chunk size.
 class StringSource
-  def initialize(bytes) = (@bytes = bytes; @at = 0)
+  def initialize(bytes)
+    (@bytes = bytes
+     @at = 0)
+  end
 
   def read(n)
     return nil if @at >= @bytes.bytesize
+
     chunk = @bytes.byteslice(@at, n)
     @at += chunk.bytesize
     chunk
@@ -45,6 +49,7 @@ class PatternSource
   def read(n)
     raise IOError, "client went away" if @fail_after && @sent >= @fail_after
     return nil if @sent >= @total
+
     size = [n, @total - @sent, @block.bytesize].min
     chunk = @block.byteslice(0, size)
     @sent += size
@@ -78,14 +83,17 @@ class AppLinks
   end
 
   def link(key, seconds) = "#{key}?#{@links.sign(key, expires_in: seconds, now: @now)}"
-  def extend(link) = link.sub(/expires=([0-9]+)/) { "expires=#{$1.to_i + 3600}" }
+  def extend(link) = link.sub(/expires=([0-9]+)/) { "expires=#{::Regexp.last_match(1).to_i + 3600}" }
   def wait(seconds) = @now += seconds
 
   # The bytes, or the error class name.
   def fetch(link)
     key, query = link.split("?", 2)
     fields = {}
-    query.to_s.split("&").each { |pair| name, value = pair.split("=", 2); fields[name] = value.to_s }
+    query.to_s.split("&").each do |pair|
+      name, value = pair.split("=", 2)
+      fields[name] = value.to_s
+    end
     @links.verify(key, fields["expires"], fields["signature"], now: @now)
     out = "".b
     @store.get(key) { |chunk| out << chunk }
@@ -126,9 +134,13 @@ def contract(store, label)
   chunks = 0
   largest = 0
   sha = Digest::SHA256.new
-  total = store.get(stored.key) { |chunk| chunks += 1; largest = chunk.bytesize if chunk.bytesize > largest; sha.update(chunk) }
+  total = store.get(stored.key) do |chunk|
+    chunks += 1
+    largest = chunk.bytesize if chunk.bytesize > largest
+    sha.update(chunk)
+  end
   check "#{label}: big object streamed", [total, chunks >= 48, largest <= SpinStorage::CHUNK, sha.hexdigest == big.sha.hexdigest],
-        [3 * 1024 * 1024 + 7, true, true, true]
+    [3 * 1024 * 1024 + 7, true, true, true]
   check "#{label}: checksum recorded", stored.sha256 == big.sha.hexdigest, true
   check "#{label}: empty filename", store.metadata(stored.key).filename, ""
 
@@ -147,9 +159,12 @@ def contract(store, label)
     check "#{label}: unsafe key #{bad.inspect[0, 24]}", raised { store.exist?(bad) }, "SpinStorage::InvalidKey"
   end
   check "#{label}: bad content type", raised { store.put(StringSource.new("x"), content_type: "png") }, "ArgumentError"
-  check "#{label}: control char in filename", raised { store.put(StringSource.new("x"), content_type: "text/plain", filename: "a\nb") }, "ArgumentError"
-  check "#{label}: invalid utf-8 filename", raised { store.put(StringSource.new("x"), content_type: "text/plain", filename: "\xff\xfe".b) }, "ArgumentError"
+  check "#{label}: control char in filename", raised {
+    store.put(StringSource.new("x"), content_type: "text/plain", filename: "a\nb")
+  }, "ArgumentError"
+  check "#{label}: invalid utf-8 filename", raised {
+    store.put(StringSource.new("x"), content_type: "text/plain", filename: "\xff\xfe".b)
+  }, "ArgumentError"
   store.delete(stored.key)
   meta.key
 end
-

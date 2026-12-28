@@ -8,8 +8,8 @@
 require "spin_storage/s3"
 
 store = SpinStorage::S3.new(endpoint: "http://127.0.0.1:9", bucket: "files", region: "us-east-1",
-                            access_key_id: "offline", secret_access_key: "offline",
-                            max_bytes: 1024, spool_dir: ARGV.fetch(0))
+  access_key_id: "offline", secret_access_key: "offline",
+  max_bytes: 1024, spool_dir: ARGV.fetch(0))
 puts "bucket #{store.bucket}, max #{store.max_bytes} bytes"
 begin
   store.exist?("0123456789abcdef0123456789abcdef")

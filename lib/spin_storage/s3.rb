@@ -37,6 +37,7 @@ module SpinStorage
 
     def initialize(endpoint:, bucket:, region:, access_key_id:, secret_access_key:, max_bytes:, spool_dir:)
       raise ArgumentError, "max_bytes must be a positive Integer" unless max_bytes.is_a?(Integer) && max_bytes > 0
+
       @endpoint = endpoint.to_s.chomp("/")
       uri = URI(@endpoint)
       @host = uri.host.to_s
@@ -46,8 +47,8 @@ module SpinStorage
       @max_bytes = max_bytes
       @spool = spool_dir
       Dir.mkdir(@spool, 0o700) unless Dir.exist?(@spool)
-      @signer = Aws::Sigv4::Signer.new(service: "s3", region: region, access_key_id: access_key_id,
-                                       secret_access_key: secret_access_key, uri_escape_path: false)
+      @signer = Aws::Sigv4::Signer.new(service: "s3", region:, access_key_id:,
+        secret_access_key:, uri_escape_path: false)
     end
 
     def put(io, content_type:, filename: nil)
@@ -63,13 +64,14 @@ module SpinStorage
           while (chunk = io.read(CHUNK))
             size += chunk.bytesize
             raise TooLarge, "over #{@max_bytes} bytes" if size > @max_bytes
+
             sha.update(chunk)
             out.write(chunk)
           end
         end
         digest = sha.hexdigest
-        headers = {"content-type" => type, "content-length" => size.to_s, "x-amz-content-sha256" => digest,
-                   "x-amz-meta-sha256" => digest, "x-amz-meta-filename" => S3.encode_name(name)}
+        headers = { "content-type" => type, "content-length" => size.to_s, "x-amz-content-sha256" => digest,
+                   "x-amz-meta-sha256" => digest, "x-amz-meta-filename" => S3.encode_name(name) }
         File.open(temp, "rb") do |body|
           response = send_request("PUT", key, headers, body)
           raise Error, "S3 PUT #{response.code}: #{response.body.to_s[0, 200]}" unless response.code == "200"
@@ -102,6 +104,7 @@ module SpinStorage
       end
       raise NotFound, "no object #{key}" if failure == "404"
       raise Error, "S3 GET #{failure}" if failure
+
       total
     end
 
@@ -110,14 +113,16 @@ module SpinStorage
       response = send_request("HEAD", key, {}, nil)
       raise NotFound, "no object #{key}" if response.code == "404"
       raise Error, "S3 HEAD #{response.code}" unless response.code == "200"
+
       Metadata.new(key, response["content-length"].to_s.to_i, response["x-amz-meta-sha256"].to_s,
-                   response["content-type"].to_s, S3.decode_name(response["x-amz-meta-filename"].to_s))
+        response["content-type"].to_s, S3.decode_name(response["x-amz-meta-filename"].to_s))
     end
 
     def exist?(key)
       SpinStorage.check_key(key)
       code = send_request("HEAD", key, {}, nil).code
       raise Error, "S3 HEAD #{code}" unless code == "200" || code == "404"
+
       code == "200"
     end
 
@@ -125,8 +130,10 @@ module SpinStorage
     # so this asks first: two deletes racing may both answer true.)
     def delete(key)
       return false unless exist?(key)
+
       code = send_request("DELETE", key, {}, nil).code
       raise Error, "S3 DELETE #{code}" unless code == "204" || code == "200"
+
       true
     end
 
@@ -136,18 +143,15 @@ module SpinStorage
       unless expires_in.is_a?(Integer) && expires_in > 0 && expires_in <= Links::MAX_SECONDS
         raise ArgumentError, "expires_in must be 1..#{Links::MAX_SECONDS} seconds"
       end
-      @signer.presign_url(http_method: "GET", url: url(key), expires_in: expires_in, time: now,
-                         body_digest: "UNSIGNED-PAYLOAD").to_s
+
+      @signer.presign_url(http_method: "GET", url: url(key), expires_in:, time: now,
+        body_digest: "UNSIGNED-PAYLOAD").to_s
     end
 
     # Metadata headers carry ASCII: the UTF-8 filename is percent-encoded.
-    def self.encode_name(name)
-      name.b.bytes.map { |byte| byte.chr.match?(/[A-Za-z0-9._-]/) ? byte.chr : format("%%%02X", byte) }.join
-    end
+    def self.encode_name(name) = name.b.bytes.map { |byte| byte.chr.match?(/[A-Za-z0-9._-]/) ? byte.chr : format("%%%02X", byte) }.join
 
-    def self.decode_name(text)
-      text.b.gsub(/%([0-9A-F]{2})/) { $1.to_i(16).chr }.force_encoding("UTF-8")
-    end
+    def self.decode_name(text) = text.b.gsub(/%([0-9A-F]{2})/) { ::Regexp.last_match(1).to_i(16).chr }.force_encoding("UTF-8")
 
     private
 

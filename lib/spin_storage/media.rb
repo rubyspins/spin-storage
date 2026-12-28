@@ -30,18 +30,18 @@ module SpinStorage
 
     # Reads image dimensions lazily from the header without decoding pixels.
     def analyze(path, content_type)
-      return {"identified" => true} unless image_type?(content_type)
+      return { "identified" => true } unless image_type?(content_type)
 
       image = Vips::Image.new_from_file(path)
       width = image.width
       height = image.height
-      return {"identified" => true, "analyzed" => false, "preview" => false} unless width > 0 && height > 0
+      return { "identified" => true, "analyzed" => false, "preview" => false } unless width > 0 && height > 0
 
-      meta = {"identified" => true, "analyzed" => true, "width" => width, "height" => height}
+      meta = { "identified" => true, "analyzed" => true, "width" => width, "height" => height }
       meta["preview"] = false unless dimensions_allowed?(width, height)
       meta
     rescue Vips::Error
-      {"identified" => true, "analyzed" => false, "preview" => false}
+      { "identified" => true, "analyzed" => false, "preview" => false }
     end
 
     # Decodes and downscales source_path into dest_path, returning [width, height] or nil.
@@ -49,7 +49,7 @@ module SpinStorage
       image = Vips::Image.new_from_file("#{source_path}[fail-on=error]")
       return nil unless dimensions_allowed?(image.width, image.height)
 
-      resized = image.thumbnail_image(width, height: height, size: :down)
+      resized = image.thumbnail_image(width, height:, size: :down)
       resized.write_to_file(dest_path)
       [resized.width, resized.height]
     rescue Vips::Error
@@ -57,9 +57,7 @@ module SpinStorage
     end
 
     # Whether EXIF orientation turned the resized image 90/270 degrees relative to header dimensions.
-    def turned?(original, thumb)
-      (original["width"].to_i <=> original["height"].to_i) * (thumb["width"].to_i <=> thumb["height"].to_i) < 0
-    end
+    def turned?(original, thumb) = (original["width"].to_i <=> original["height"].to_i) * (thumb["width"].to_i <=> thumb["height"].to_i) < 0
 
     def variant_filename(filename, ext)
       stem = filename.sub(/\.[^.]+\z/, "")
