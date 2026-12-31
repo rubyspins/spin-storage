@@ -81,7 +81,7 @@ Dir.mktmpdir("spin-storage-verify-") do |tmp|
   run(["gem", "build", "spin-storage.gemspec", "-o", file], chdir: ROOT)
   home = File.join(tmp, "gems")
   iso = { "GEM_HOME" => home, "GEM_PATH" => [home, Gem.default_dir].join(File::PATH_SEPARATOR),
-         "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil }
+         "RUBYOPT" => "--enable-frozen-string-literal", "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil }
   run(["gem", "install", "--local", "--no-document", file], chdir: tmp, env: iso)
   app = File.join(tmp, "app")
   FileUtils.mkdir_p(app)
