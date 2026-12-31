@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `spin_storage/active_storage` builds with its signatures on newer Spinel, which refused a blob's `id` and `byte_size`.
+
 ## 0.4.1 (2026-12-28)
 
 - The code is formatted with [spin-lint](https://github.com/rubyspins/spin-lint). The gem's behavior does not change.

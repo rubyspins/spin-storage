@@ -24,7 +24,13 @@ module SpinStorage
 
     Staged = Struct.new(:key, :filename, :byte_size, :checksum, :content_type, :path)
     # path is "" when the stored key isn't one this class would open.
-    Blob = Struct.new(:id, :key, :filename, :content_type, :byte_size, :checksum, :metadata, :path)
+    Blob = Struct.new(:id, :key, :filename, :content_type, :byte_size, :checksum, :metadata, :path) do
+      # Database values are untyped. In a program with a big Integer, Spinel keeps to_i of one untyped, but not to_s.to_i.
+      # :reek:LongParameterList
+      def initialize(id, key, filename, content_type, byte_size, checksum, metadata, path)
+        super(id.to_s.to_i, key, filename, content_type, byte_size.to_s.to_i, checksum, metadata, path)
+      end
+    end
 
     ARG = Spinoff::ARG
     LIST = Spinoff::LIST
@@ -111,7 +117,7 @@ module SpinStorage
       return nil if row.nil?
 
       key = row["key"].to_s
-      Blob.new(row["id"].to_i, key, row["filename"].to_s, row["content_type"].to_s, row["byte_size"].to_i,
+      Blob.new(row["id"], key, row["filename"].to_s, row["content_type"].to_s, row["byte_size"],
         row["checksum"].to_s, ActiveStorage.parse_metadata(row["metadata"].to_s), key.match?(KEY) ? path_for(key) : "")
     end
 
