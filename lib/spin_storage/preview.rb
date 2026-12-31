@@ -1,5 +1,3 @@
-# frozen_string_literal: true
-
 # Opt-in video and PDF still extraction over ffmpeg / pdftoppm and libvips.
 require_relative "media"
 

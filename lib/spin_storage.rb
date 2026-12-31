@@ -1,5 +1,3 @@
-# frozen_string_literal: true
-
 # SpinStorage: files kept outside the database, behind one small interface. This file has
 # the interface and the filesystem adapter; it needs no Road and no Spinoff, and runs on
 # CRuby and as a Spinel native binary.
