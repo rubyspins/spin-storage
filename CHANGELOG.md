@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 (2026-12-31)
 
 - `spin_storage/active_storage` builds with its signatures on newer Spinel, which refused a blob's `id` and `byte_size`.
 
