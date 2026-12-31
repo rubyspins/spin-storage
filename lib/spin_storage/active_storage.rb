@@ -1,5 +1,3 @@
-# frozen_string_literal: true
-
 # Rails' Active Storage tables and files, without Rails: a Rails app's database and storage/
 # directory open as they are, and Rails can open them again. Opt-in; needs spin-off.
 #
