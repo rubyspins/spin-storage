@@ -13,6 +13,7 @@
 # With ROAD_LIB (Road 0.5.2 or later) and SPINOFF_LIB (spin-off 0.8.3 or later) it also
 # runs the Road upload example (examples/documents_check.rb) on CRuby and as both builds.
 set -eu
+export RUBYOPT="--enable-frozen-string-literal ${RUBYOPT:-}" # as Spinel does
 cd "$(dirname "$0")/.."
 : "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
 export LANG="${LANG:-en_US.UTF-8}"

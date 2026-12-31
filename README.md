@@ -106,7 +106,7 @@ in step with the code: a wrong signature is a wrong native program.
 
 ## Tested
 
-CRuby 3.3, 3.4 and 4.0. Native with Spinel 2026.12.22.1 on macOS 15 arm64 and Ubuntu 24.04.
+CRuby 3.4, 4.0 and 4.1. Native with Spinel 2026.12.22.1 on macOS 15 arm64 and Ubuntu 24.04.
 
 ```sh
 SPINEL_ROOT=… bin/verify               # checks, then the installed gem on both runtimes,

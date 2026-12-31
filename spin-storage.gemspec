@@ -14,7 +14,7 @@ Gem::Specification.new do |s|
 "rubygems_mfa_required" => "true" }
   s.files = Dir["lib/**/*.rb"] + Dir["sig/**/*.rbs"] + Dir["spin_storage/*.rb"] +
             ["spin.toml", "spin_storage.rb", "spin-storage.rb", "README.md", "LICENSE", "CHANGELOG.md"]
-  s.required_ruby_version = ">= 3.3"
+  s.required_ruby_version = ">= 3.4"
   # rbs -I sig validate checks the signatures in sig/ (CI runs it).
   s.add_development_dependency "rbs", ">= 3.4", "< 5"
 end
