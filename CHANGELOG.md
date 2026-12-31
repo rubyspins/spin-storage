@@ -4,6 +4,9 @@
 
 - String literals are frozen in every file on CRuby too, as they always are on Spinel.
 - Needs Ruby 3.4 or later. Ruby 3.2 has reached the end of its life, and 3.3 does in March 2027.
+
+## 0.4.2 (2026-12-31)
+
 - `spin_storage/active_storage` builds with its signatures on newer Spinel, which refused a blob's `id` and `byte_size`.
 
 ## 0.4.1 (2026-12-28)
