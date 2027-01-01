@@ -38,12 +38,17 @@ server_version=""
 cleanup() { :; }
 faults=""
 trap 'cleanup; [ -z "$faults" ] || kill $faults 2>/dev/null || true' EXIT
-# Two fake endpoints that answer 503 or drop the connection, for the client's failure path.
-for mode in 503 drop; do
-  fport=94$(( ($$ + ${#mode}) % 90 + 10 ))
-  ruby fault_server.rb "$fport" "$mode" > "$W/fault-$mode.log" 2>&1 &
+# Fake endpoints that answer 503, drop the connection, or do both before they serve, for the client's failure path.
+for mode in 503 drop flaky; do
+  ruby fault_server.rb "$mode" > "$W/fault-$mode.log" 2>&1 &
   faults="$faults $!"
-  [ "$mode" = 503 ] && export S3_FAULT_503="http://127.0.0.1:$fport" || export S3_FAULT_DROP="http://127.0.0.1:$fport"
+  i=0; until [ -s "$W/fault-$mode.log" ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "the fake store did not start"; exit 1; }; sleep 0.1; done
+  fport=$(head -n 1 "$W/fault-$mode.log")
+  case "$mode" in
+    503) export S3_FAULT_503="http://127.0.0.1:$fport" ;;
+    drop) export S3_FAULT_DROP="http://127.0.0.1:$fport" ;;
+    flaky) export S3_FAULT_FLAKY="http://127.0.0.1:$fport" ;;
+  esac
 done
 if [ "$SERVER" = external ]; then
   : "${S3_ENDPOINT:?set S3_ENDPOINT}" "${S3_BUCKET:?set S3_BUCKET}" "${S3_ACCESS_KEY:?set S3_ACCESS_KEY}" "${S3_SECRET_KEY:?set S3_SECRET_KEY}"

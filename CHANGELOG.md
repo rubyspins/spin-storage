@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- S3 requests are tried again when the connection is refused or dropped, or the store answers 429, 500, 502, 503 or 504: twice, after
+  about 0.2 and 0.4 s. Before, each raised `SpinStorage::Error` at once, and `SpinStorage::S3.new(…, retries: 0)` still does.
+- `S3#get` raises `SpinStorage::Error` when the connection closes before the whole object arrived. It returned the shorter size as if all was well.
 - Needs Ruby 3.4 or later. Ruby 3.2 has reached the end of its life, and 3.3 does in March 2027.
 
 ## 0.4.3 (2026-12-31)

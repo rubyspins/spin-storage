@@ -151,12 +151,16 @@ module SpinStorage
   # The same interface on an S3-compatible store (spin_storage/s3, needs aws-sigv4).
   # Failed requests raise Error.
   class S3
+    TRY_AGAIN: Array[String]
+    FIRST_PAUSE: Float
+
     attr_reader bucket: String
     attr_reader max_bytes: Integer
+    attr_reader retries: Integer
 
-    # Raises ArgumentError unless max_bytes is a positive Integer.
+    # Raises ArgumentError unless max_bytes is a positive Integer and retries is 0 or more.
     def initialize: (endpoint: String, bucket: String, region: String, access_key_id: String,
-                     secret_access_key: String, max_bytes: Integer, spool_dir: String) -> void
+                     secret_access_key: String, max_bytes: Integer, spool_dir: String, ?retries: Integer) -> void
 
     def put: (_Readable io, content_type: String, ?filename: String?) -> Metadata
     def get: (String key) { (String chunk) -> void } -> Integer

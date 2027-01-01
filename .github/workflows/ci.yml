@@ -18,8 +18,8 @@ concurrency:
 permissions:
   contents: read
 env:
-  SPINOFF_REF: v0.14.0
-  ROAD_REF: v0.14.0
+  SPINOFF_REF: v0.17.2
+  ROAD_REF: v0.20.0
   # Not RCLONE_*: rclone reads those variables as flags.
   CI_RCLONE: v1.76.0
 jobs:
