@@ -70,6 +70,9 @@ A native build compiles aws-sigv4 as shipped. It needs
 - Missing keys: `get` and `metadata` raise `NotFound`, `exist?` is false, `delete` is false.
 - Uploads are streamed. A 1 GiB put and get peaked at 21 MiB native and 214 MiB on CRuby 4.0
   (macOS arm64, `bin/memory`).
+- A store that is briefly away doesn't fail an S3 request: a refused or dropped connection and the answers 429, 500, 502, 503
+  and 504 are tried again twice, after about 0.2 and 0.4 s. `S3.new(…, retries: 0)` turns it off. `get` never yields the same
+  bytes twice: once they arrive, a dropped connection raises `SpinStorage::Error`. So does a timeout, at once.
 - Access policy belongs to the app: the store serves any valid key.
 
 ## Limits
@@ -77,7 +80,6 @@ A native build compiles aws-sigv4 as shipped. It needs
 - One PUT per object, no multipart. Path-style URLs only.
 - Two racing S3 deletes can both return true.
 - Filesystem `each_key` walks directories: fine for sweeps, slow for millions of objects.
-- Requests are not retried. A refused, dropped or timed-out connection raises `SpinStorage::Error`.
 - The S3 adapter has passed on AWS S3 (eu-central-1), Cloudflare R2, Google Cloud Storage
   (XML API with an HMAC key, region `auto`), Garage 2.1.0 and `rclone serve s3` (HTTP and HTTPS). rclone stores a body whose hash doesn't match the
   signed one; the others refuse it.

@@ -55,11 +55,46 @@ class CorruptingS3 < SpinStorage::S3
   end
 end
 
+def fault_store(endpoint, spool, retries)
+  SpinStorage::S3.new(endpoint:, bucket: "b", region: "us-east-1", access_key_id: "a",
+    secret_access_key: "s", max_bytes: 1024 * 1024, spool_dir: spool, retries:)
+end
+
+# How many requests the fake store got since this was last asked.
+def requests(endpoint)
+  uri = URI(endpoint)
+  Net::HTTP.start(uri.host.to_s, uri.port.to_i) { |http| http.request(Net::HTTP::Get.new("/count")).body.to_s.to_i }
+end
+
+# The fake store serves every third request only: two retries hide that, one does not.
+def retried(endpoint, spool)
+  store = fault_store(endpoint, spool, 2)
+  requests(endpoint)
+  bytes = "0123456789abcdef" * 10_000
+  key = store.put(StringSource.new(bytes), content_type: "text/plain").key
+  check "s3 flaky: put, in requests", requests(endpoint), 3
+  got = "".b
+  size = store.get(key) { |chunk| got << chunk }
+  check "s3 flaky: the bytes once, in requests", "#{size} #{got == bytes} #{requests(endpoint)}", "160000 true 3"
+  check "s3 flaky: exist?, in requests", "#{store.exist?(key)} #{requests(endpoint)}", "true 3"
+  check "s3 flaky: delete, in requests", "#{store.delete(key)} #{requests(endpoint)}", "true 6"
+  missing = raised { store.get(key) { |_| nil } }
+  check "s3 flaky: a missing key is not asked for again", "#{missing} #{requests(endpoint)}", "SpinStorage::NotFound 3"
+end
+
+def not_retried(endpoint, spool)
+  seen = 0
+  broken = raised { fault_store(endpoint, spool, 2).get("0" * 32) { |chunk| seen += chunk.bytesize } }
+  check "s3 flaky: a get that breaks off", "#{broken}, #{seen} bytes, #{requests(endpoint)} request", "SpinStorage::Error, 50 bytes, 1 request"
+  put = raised { fault_store(endpoint, spool, 1).put(StringSource.new("x"), content_type: "text/plain") }
+  check "s3 flaky: one retry is not enough", "#{put} #{requests(endpoint)}", "SpinStorage::Error 2"
+  check "s3 flaky: spool left empty", Dir.children(spool).length, 0
+end
+
 # A store that answers 503, or drops the connection: put, get, exist? and delete fail,
 # and nothing is left in the spool.
-def faults(label, endpoint, spool)
-  store = SpinStorage::S3.new(endpoint:, bucket: "b", region: "us-east-1", access_key_id: "a",
-    secret_access_key: "s", max_bytes: 1024, spool_dir: spool)
+def faults(label, endpoint, spool, retries)
+  store = fault_store(endpoint, spool, retries)
   key = "0123456789abcdef0123456789abcdef"
   check "#{label}: put", raised { store.put(StringSource.new("x"), content_type: "text/plain") }, "SpinStorage::Error"
   check "#{label}: get", raised { store.get(key) { |_| nil } }, "SpinStorage::Error"
@@ -96,6 +131,7 @@ wrong = SpinStorage::S3.new(endpoint: ENV.fetch("S3_ENDPOINT"), bucket: ENV.fetc
   access_key_id: ENV.fetch("S3_ACCESS_KEY"), secret_access_key: "not-the-secret",
   max_bytes: 1024, spool_dir: spool)
 check "s3: wrong secret refused", raised { wrong.put(StringSource.new("x"), content_type: "text/plain") }, "SpinStorage::Error"
+check "s3: bad retries", raised { fault_store("http://127.0.0.1:1", spool, -1) }, "ArgumentError"
 check "s3: bad max_bytes", raised {
   SpinStorage::S3.new(endpoint: "http://127.0.0.1:1", bucket: "b", region: "r", access_key_id: "a", secret_access_key: "s", max_bytes: 0, spool_dir: spool)
 }, "ArgumentError"
@@ -113,8 +149,14 @@ end
 check "s3: wrong payload hash", outcome, ENV.fetch("S3_SERVER", "rclone") == "rclone" ? "stored" : "refused"
 check "s3: spool left empty after the refused hash", Dir.children(spool).length, 0
 if ENV.fetch("S3_FAULT_503", "") != ""
-  faults("s3 fault 503", ENV.fetch("S3_FAULT_503"), spool)
-  faults("s3 fault drop", ENV.fetch("S3_FAULT_DROP"), spool)
+  [0, 1].each do |retries|
+    faults("s3 fault 503, retries #{retries}", ENV.fetch("S3_FAULT_503"), spool, retries)
+    faults("s3 fault drop, retries #{retries}", ENV.fetch("S3_FAULT_DROP"), spool, retries)
+    check "s3 fault, retries #{retries}: requests", "#{requests(ENV.fetch("S3_FAULT_503"))} #{requests(ENV.fetch("S3_FAULT_DROP"))}",
+      retries == 0 ? "3 3" : "6 6"
+  end
+  retried(ENV.fetch("S3_FAULT_FLAKY"), spool)
+  not_retried(ENV.fetch("S3_FAULT_FLAKY"), spool)
 end
 [kept, second].each { |key| s3.delete(key) }
 

@@ -20,8 +20,13 @@
 # ASCII), and the checksum as x-amz-meta-sha256. A missing key raises NotFound from get
 # and metadata; exist? is false; delete returns false. Other failures raise
 # SpinStorage::Error with the status and the start of the store's answer, or the class of
-# the network error when the connection is refused, dropped or times out. Requests are not
-# retried. An untrusted TLS certificate raises OpenSSL::SSL::SSLError.
+# the network error when the connection is refused, dropped or times out.
+#
+# A refused or dropped connection and the answers 429, 500, 502, 503 and 504 are tried again,
+# retries times (default 2), after about 0.2 s and then twice as long each time. That is safe:
+# a put sends the same file under the same key. A get is not tried again once its bytes
+# arrive, so the block never sees them twice. A timeout is not either: it waited long enough.
+# An untrusted TLS certificate raises OpenSSL::SSL::SSLError.
 begin
   require "aws-sigv4"
 rescue LoadError
@@ -33,18 +38,21 @@ require_relative "../spin_storage"
 
 module SpinStorage
   class S3
-    attr_reader :bucket, :max_bytes
+    # Answers that say nothing about the request itself.
+    TRY_AGAIN = %w[429 500 502 503 504].freeze
+    FIRST_PAUSE = 0.2
 
-    def initialize(endpoint:, bucket:, region:, access_key_id:, secret_access_key:, max_bytes:, spool_dir:)
+    attr_reader :bucket, :max_bytes, :retries
+
+    def initialize(endpoint:, bucket:, region:, access_key_id:, secret_access_key:, max_bytes:, spool_dir:, retries: 2)
       raise ArgumentError, "max_bytes must be a positive Integer" unless max_bytes.is_a?(Integer) && max_bytes > 0
+      raise ArgumentError, "retries must be 0 or more" unless retries.is_a?(Integer) && retries >= 0
 
       @endpoint = endpoint.to_s.chomp("/")
-      uri = URI(@endpoint)
-      @host = uri.host.to_s
-      @port = uri.port.to_i
-      @https = uri.scheme == "https"
+      @uri = URI(@endpoint)
       @bucket = bucket
       @max_bytes = max_bytes
+      @retries = retries
       @spool = spool_dir
       Dir.mkdir(@spool, 0o700) unless Dir.exist?(@spool)
       @signer = Aws::Sigv4::Signer.new(service: "s3", region:, access_key_id:,
@@ -83,12 +91,15 @@ module SpinStorage
     end
 
     # Yields the bytes as the store sends them, in chunks of at most 64 KiB. Returns the size.
+    # Raises Error when they stop before the end.
     def get(key)
       SpinStorage.check_key(key)
       total = 0
+      expected = 0
       failure = nil
       request("GET", key, {}) do |response|
         if response.code == "200"
+          expected = response["content-length"].to_s.to_i
           response.read_body do |piece|
             at = 0
             while at < piece.bytesize
@@ -104,6 +115,8 @@ module SpinStorage
       end
       raise NotFound, "no object #{key}" if failure == "404"
       raise Error, "S3 GET #{failure}" if failure
+      # Net::HTTP says nothing about a connection that closes early.
+      raise Error, "S3 GET stopped after #{total} of #{expected} bytes" if total < expected
 
       total
     end
@@ -166,7 +179,35 @@ module SpinStorage
       answer
     end
 
-    def request(method, key, headers, body_io = nil)
+    def request(method, key, headers, body_io = nil, &)
+      pause = FIRST_PAUSE
+      @retries.times do
+        return nil if attempt(method, key, headers, body_io, false, &)
+
+        sleep(pause + (rand * pause / 2)) # not all clients at once
+        pause *= 2
+      end
+      attempt(method, key, headers, body_io, true, &)
+      nil
+    end
+
+    # One try. False when the store is away and it is not the last one.
+    def attempt(method, key, headers, body_io, last)
+      answered = false
+      body_io&.rewind
+      connect(sign(method, key, headers), body_io) do |response|
+        answered = last || !TRY_AGAIN.include?(response.code)
+        yield response if answered
+      end
+      answered
+    rescue EOFError, Errno::ECONNRESET, Errno::EPIPE, Errno::ECONNREFUSED, Timeout::Error => e
+      raise Error, "S3 #{method} failed: #{e.class}" if last || e.is_a?(Timeout::Error) || (answered && method == "GET")
+
+      false
+    end
+
+    # The signature holds the time, so each try gets its own.
+    def sign(method, key, headers)
       signed = headers.dup
       signed["x-amz-content-sha256"] ||= "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" # empty body
       signature = @signer.sign_request(http_method: method, url: url(key), headers: signed, body: "")
@@ -178,18 +219,20 @@ module SpinStorage
             end
       signed.each { |name, value| req[name] = value }
       signature.headers.each { |name, value| req[name] = value }
+      req["accept-encoding"] = "identity" # the bytes as they are, so their number can be checked
+      req
+    end
+
+    def connect(req, body_io)
       req.body_stream = body_io if body_io
-      http = Net::HTTP.new(@host, @port)
-      http.use_ssl = @https
+      http = Net::HTTP.new(@uri.host.to_s, @uri.port.to_i)
+      http.use_ssl = @uri.scheme == "https"
       # Net::HTTP on CRuby retries an idempotent request once when the connection drops,
       # but a PUT's body stream is spent by then: the retry would send no bytes and hang.
+      # request tries again itself.
       http.max_retries = 0
-      begin
-        http.start do |connection|
-          connection.request(req) { |response| yield response }
-        end
-      rescue EOFError, Errno::ECONNRESET, Errno::EPIPE, Errno::ECONNREFUSED, Timeout::Error => e
-        raise Error, "S3 #{method} failed: #{e.class}"
+      http.start do |connection|
+        connection.request(req) { |response| yield response }
       end
     end
   end
