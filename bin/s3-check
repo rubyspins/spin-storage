@@ -40,9 +40,10 @@ faults=""
 trap 'cleanup; [ -z "$faults" ] || kill $faults 2>/dev/null || true' EXIT
 # Fake endpoints that answer 503, drop the connection, or do both before they serve, for the client's failure path.
 for mode in 503 drop flaky; do
-  fport=94$(( ($$ + ${#mode}) % 90 + 10 ))
-  ruby fault_server.rb "$fport" "$mode" > "$W/fault-$mode.log" 2>&1 &
+  ruby fault_server.rb "$mode" > "$W/fault-$mode.log" 2>&1 &
   faults="$faults $!"
+  i=0; until [ -s "$W/fault-$mode.log" ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "the fake store did not start"; exit 1; }; sleep 0.1; done
+  fport=$(head -n 1 "$W/fault-$mode.log")
   case "$mode" in
     503) export S3_FAULT_503="http://127.0.0.1:$fport" ;;
     drop) export S3_FAULT_DROP="http://127.0.0.1:$fport" ;;

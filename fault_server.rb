@@ -5,14 +5,13 @@
 # breaks off in the middle of its bytes. GET /count says how many requests came since the
 # last time. The S3 client's handling of a failing store is checked against it.
 #
-#   ruby fault_server.rb PORT MODE
+#   ruby fault_server.rb MODE   # prints the free port it took
 require "socket"
 
-port = Integer(ARGV.fetch(0))
-mode = ARGV.fetch(1)
-server = TCPServer.new("127.0.0.1", port)
+mode = ARGV.fetch(0)
+server = TCPServer.new("127.0.0.1", 0)
 $stdout.sync = true
-puts "listening"
+puts server.addr[1]
 requests = 0
 tries = Hash.new(0)
 objects = {}
